@@ -1,15 +1,15 @@
 # Project Genesis
 
-> *A personal, evolving 2D sandbox world where you act as creator, observer, caretaker, and occasional divine interventionist.*
+> *A 2D hearth-and-survival god sandbox where you watch over a living valley, guide autonomous beings through seasons and threats, and help them raise the Great Sanctuary.*
 
 ## Prerequisites
 
-- [Deno](https://deno.com/) (tested on Deno 2.9.7 with TypeScript 6.0.3)
-- A modern web browser (no paid APIs, external AI services, accounts, or cloud dependencies)
+- [Deno](https://deno.com/) (tested on Deno 2.9.7)
+- A modern web browser (no paid APIs, external services, accounts, or cloud dependencies)
 
 ## Launching the Game
 
-From the project directory (`C:\Users\omgur\.gemini\antigravity\scratch\project-genesis`):
+From the project directory:
 
 ```powershell
 deno task dev
@@ -17,45 +17,38 @@ deno task dev
 
 Then open [http://127.0.0.1:5173](http://127.0.0.1:5173) in your browser.
 
-### Other Useful Commands
+### Useful Commands
 
-- `deno task check` — Run strict TypeScript typechecking across application and test files
-- `deno task test` — Run headless simulation and persistence tests
+- `deno task check` — Run strict TypeScript typechecking across app and tests
+- `deno task test` — Run headless simulation and persistence tests (`28` tests)
 - `deno task build` — Bundle the browser script to `dist/main.js`
 
 ## How to Play
 
-Your world begins as a tranquil valley with grass, meadow clearings, freshwater ponds, fruit-bearing trees, and five first-generation beings.
+Your valley begins with grass, meadows, freshwater ponds, fruit-bearing trees, a dormant **Sanctuary Foundation**, and five first-generation beings.
 
-Each being lives autonomously—wandering, seeking water when thirsty, foraging for berries when hungry, resting when tired, bonding to bring new generations into the world, and eventually passing away from old age or hardship.
+Each being lives autonomously—foraging for wild berries, drinking from ponds, resting, forming bonds, raising new generations, stocking shared **Hearths** in good times, sheltering during harsh weather, and working together to build the **Great Sanctuary** at the heart of the valley.
 
-### Divine Tools (Bottom Toolbar or Keys `1`–`6`)
+### Core Loops
+- **Hearths & Seasons**: Trees drop wild berries on a seasonal rhythm (`Spring`, `Summer`, `Autumn`, `Winter`) affected by weather (`Clear`, `Rain`, `Dry Spell`, `Cold Snap`). Well-fed beings voluntarily stock Hearths with surplus berries and shelter by their glowing firelight at night and during cold snaps.
+- **Wild Stalkers**: Shadow predators occasionally prowl into the valley. Stalkers fear active Hearth firelight and the Sanctuary's glow—protect isolated beings with **Smite (`8`)** or help them establish safe Hearths.
+- **Devotion (`✦`)**: Thriving beings, active Hearths, the Sanctuary, and witnessed miracles generate Devotion, which you spend on divine interventions.
+- **The Great Sanctuary**: When beings are well-fed, rested, and safe, they travel to the center of the valley to raise a 5-stage monument (*Foundation → Stone Cairn → Glowing Shrine → Valley Beacon → Great Sanctuary*). Each stage permanently expands Stalker-repelling safe light, boosts wild berry fertility, and increases Devotion.
 
-- **Observe (`1`)**: Default mode. Click any creature to inspect its life, needs, traits, and parents; drag to pan.
-- **Food (`2`)**: Place nourishing golden berries on dry land.
-- **Tree (`3`)**: Plant a new tree on dry land (trees periodically drop wild berries nearby).
-- **Water (`4`)**: Paint or expand freshwater ponds and streams.
-- **Spawn (`5`)**: Bring a new Generation-1 being into the world.
-- **Heal (`6`)**: Click on a creature to restore its health and ease hunger, thirst, and fatigue.
+### Divine Tools (Bottom Toolbar or Keys `1`–`8`)
 
-### Camera, Observation & Time Controls
+- **Observe (`1`)**: Inspect beings or hearths, rename them, follow them, or open the interactive **Lineage Tree** (`Tree`).
+- **Food (`2`)** (`4✦`): Place golden berries on dry land.
+- **Tree (`3`)** (`6✦`): Plant a fruit-bearing tree (provides wild berries and partial canopy shelter).
+- **Water (`4`)** (`8✦`): Paint or expand freshwater ponds.
+- **Spawn (`5`)** (`15✦`): Bring a new first-generation being into the valley.
+- **Heal (`6`)** (`8✦`): Restore a being's health and ease hunger, thirst, and fatigue.
+- **Rain (`7`)** (`12✦`): Summon a blessing of Rain (clears dry spells, boosts berry growth, inspires awe).
+- **Smite (`8`)** (`10✦`): Strike with lightning to banish Wild Stalkers and inspire awe in nearby beings.
 
-- **Pan**: Drag with left mouse (in Observe mode), middle/right mouse anytime, or `WASD` / Arrow keys
-- **Zoom**: Mouse wheel
-- **Pause / Resume**: `Space` or top-bar `❚❚ / ▶` button
-- **Simulation Speed**: `0.5×`, `1×`, `2×`, or `4×`
-- **Follow Creature**: Click **Follow** inside the Creature Inspector panel
-- **Rename Creature**: Click the **✎** icon next to a living creature's name in the Inspector (`max 18` chars; keeps ID, ancestry, bonds, and memory provenance intact)
-- **Social Bonds & Memory Provenance**: Inspect primary caregiver, living offspring, familiarity/attachment percentages, and whether each remembered place was discovered personally or learned by observing another creature (and whether it has been personally verified)
-- **Hearths & Provisioning**: Well-fed beings can pick up surplus berries (visibly carried in front of them) and deposit them at familiar restful spots to establish or stock shared **Hearths**. Click any hearth on the canvas to open the **Hearth Inspector** (reserve/capacity, status, founder, contributors, spoilage, and inline rename `✎`).
-- **Valley Rhythm**: The top bar displays the current ecological phase (`Fertile`, `Declining`, `Lean`, `Recovering`) and wild berry fertility multiplier (`0.55×`–`1.30×`). Divine food placement is unaffected by the rhythm.
-- **Optional Social & Memory Overlay (Debug)**: Click **Map** inside the Creature Inspector panel to visualize a selected creature's remembered places (solid vs. dashed for unverified), social bond lines, caregiver proximity ring, hearth rings/preferred hearth tether, and current destination (disabled by default)
-- **Ambient Chimes**: Toggle `🔊 / 🔇` in the top bar for quiet procedural audio cues
+### Controls & Dev Tools
 
-## Saving and Loading
-
-- **Auto-save**: The world automatically saves to browser `localStorage` every 30 seconds and when closing the tab.
-- **Save / Load**: Manually save or restore your local world from the top bar.
-- **Export / Import**: Download your world as a versioned `.json` file (`schemaVersion: 4`) or import a previously exported world. Older `schemaVersion: 1`, `2`, and `3` saves are automatically backed up and migrated sequentially.
-- **New World**: Prompts for confirmation and backs up the prior local save to a secondary backup slot before generating a fresh world.
-- Simulation time **never advances** while the game is closed.
+- **Pan / Zoom**: Drag or `WASD` / Arrow keys to pan · Mouse wheel to zoom
+- **Time**: `Space` to pause/resume · `0.5×`, `1×`, `2×`, `4×` speed
+- **Dev Menu**: Click **Dev** in the top-right bar to switch Seasons/Weather on demand, spawn a Wild Stalker, or toggle **∞ Devotion** for free sandbox play.
+- **Persistence**: Auto-saves to browser `localStorage` every 30 seconds and on tab close, with manual Save/Load and JSON Export/Import. Time never advances while the tab is closed.
