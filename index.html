@@ -19,33 +19,29 @@
       </div>
 
       <div id="stats-bar" class="stats-bar" aria-label="World Statistics">
-        <div class="stat-pill" title="Living creatures">
+        <div class="stat-pill" title="Living beings">
           <span class="stat-label">Beings</span>
           <span id="stat-population" class="stat-value">0</span>
         </div>
-        <div class="stat-pill" title="Total births in this world">
-          <span class="stat-label">Births</span>
-          <span id="stat-births" class="stat-value">0</span>
-        </div>
-        <div class="stat-pill" title="Total deaths in this world">
-          <span class="stat-label">Deaths</span>
-          <span id="stat-deaths" class="stat-value">0</span>
-        </div>
-        <div class="stat-pill" title="Highest generation reached">
-          <span class="stat-label">Gen</span>
-          <span id="stat-generation" class="stat-value">1</span>
-        </div>
-        <div class="stat-pill" title="Elapsed simulation time">
-          <span class="stat-label">World Age</span>
-          <span id="stat-time" class="stat-value">Day 1</span>
-        </div>
-        <div class="stat-pill" title="Active shared hearths and total stored berries">
+        <div class="stat-pill" title="Active shared hearths and stored berries">
           <span class="stat-label">Hearths</span>
           <span id="stat-hearths" class="stat-value">0</span>
         </div>
-        <div class="stat-pill" title="Natural wild berry fertility rhythm">
+        <div class="stat-pill" title="Current season and weather">
           <span class="stat-label">Valley</span>
-          <span id="stat-ecology" class="stat-value">Fertile 1.30×</span>
+          <span id="stat-ecology" class="stat-value">Spring · Clear</span>
+        </div>
+        <div class="stat-pill" title="Elapsed days">
+          <span class="stat-label">Day</span>
+          <span id="stat-time" class="stat-value">Day 1</span>
+        </div>
+        <div class="stat-pill" title="Divine Devotion earned from thriving beings and hearths">
+          <span class="stat-label">Devotion</span>
+          <span id="stat-devotion" class="stat-value">45✦</span>
+        </div>
+        <div class="stat-pill" title="Collective Sanctuary monument progress">
+          <span class="stat-label">Sanctuary</span>
+          <span id="stat-sanctuary" class="stat-value">Foundation 0/5</span>
         </div>
       </div>
 
@@ -60,6 +56,7 @@
       </div>
 
       <div class="file-controls" aria-label="World Persistence">
+        <button id="btn-dev-tools" class="ctrl-btn" title="Toggle Dev Tools (Seasons & Weather)">Dev</button>
         <button id="btn-sound" class="ctrl-btn active" title="Toggle gentle ambient sound">🔊</button>
         <button id="btn-save" class="ctrl-btn" title="Save world locally">Save</button>
         <button id="btn-load" class="ctrl-btn" title="Load last saved world">Load</button>
@@ -70,31 +67,72 @@
       </div>
     </header>
 
+    <!-- Dev Tools Popover: Season & Weather Controls -->
+    <aside id="dev-panel" class="glass-panel hidden" aria-label="Developer Tools">
+      <div class="panel-header compact">
+        <h3 class="panel-title">Dev Tools</h3>
+        <button id="btn-close-dev" class="mini-btn" title="Close dev tools">✕</button>
+      </div>
+      <div class="dev-section">
+        <span class="insp-label">Season</span>
+        <div class="dev-btn-grid">
+          <button class="ctrl-btn dev-season-btn" data-season="Spring">🌱 Spring</button>
+          <button class="ctrl-btn dev-season-btn" data-season="Summer">☀️ Summer</button>
+          <button class="ctrl-btn dev-season-btn" data-season="Autumn">🍂 Autumn</button>
+          <button class="ctrl-btn dev-season-btn" data-season="Winter">❄️ Winter</button>
+        </div>
+      </div>
+      <div class="dev-section">
+        <span class="insp-label">Weather</span>
+        <div class="dev-btn-grid">
+          <button class="ctrl-btn dev-weather-btn" data-weather="Clear">Clear</button>
+          <button class="ctrl-btn dev-weather-btn" data-weather="Rain">Rain</button>
+          <button class="ctrl-btn dev-weather-btn" data-weather="DrySpell">Dry Spell</button>
+          <button class="ctrl-btn dev-weather-btn" data-weather="ColdSnap">Cold Snap</button>
+        </div>
+      </div>
+      <div class="dev-section">
+        <span class="insp-label">Events & Sandbox</span>
+        <div class="dev-btn-grid">
+          <button id="btn-dev-stalker" class="ctrl-btn dev-weather-btn">🐺 Stalker</button>
+          <button id="btn-dev-infinite" class="ctrl-btn dev-weather-btn">∞ Devotion</button>
+        </div>
+      </div>
+    </aside>
+
     <!-- Bottom Center: Divine Toolbar -->
     <nav id="toolbar" class="glass-panel" aria-label="Divine Powers">
       <button class="tool-btn active" data-tool="inspect" title="Observe & Select Creature (1)">
         <span class="tool-icon">👁</span>
         <span class="tool-name">Observe</span>
       </button>
-      <button class="tool-btn" data-tool="food" title="Place Food (2)">
+      <button class="tool-btn" data-tool="food" title="Place Food (2) — 4✦">
         <span class="tool-icon">🫐</span>
-        <span class="tool-name">Food</span>
+        <span class="tool-name">Food 4✦</span>
       </button>
-      <button class="tool-btn" data-tool="tree" title="Plant Tree (3)">
+      <button class="tool-btn" data-tool="tree" title="Plant Tree (3) — 6✦">
         <span class="tool-icon">🌳</span>
-        <span class="tool-name">Tree</span>
+        <span class="tool-name">Tree 6✦</span>
       </button>
-      <button class="tool-btn" data-tool="water" title="Create Water Source (4)">
+      <button class="tool-btn" data-tool="water" title="Create Water Source (4) — 8✦">
         <span class="tool-icon">💧</span>
-        <span class="tool-name">Water</span>
+        <span class="tool-name">Water 8✦</span>
       </button>
-      <button class="tool-btn" data-tool="spawn" title="Spawn New Being (5)">
+      <button class="tool-btn" data-tool="spawn" title="Spawn New Being (5) — 15✦">
         <span class="tool-icon">✨</span>
-        <span class="tool-name">Spawn</span>
+        <span class="tool-name">Spawn 15✦</span>
       </button>
-      <button class="tool-btn" data-tool="heal" title="Heal & Nurture Being (6)">
+      <button class="tool-btn" data-tool="heal" title="Heal & Nurture Being (6) — 8✦">
         <span class="tool-icon">💛</span>
-        <span class="tool-name">Heal</span>
+        <span class="tool-name">Heal 8✦</span>
+      </button>
+      <button class="tool-btn" data-tool="rain" title="Summon Blessing of Rain (7) — 12✦">
+        <span class="tool-icon">🌧️</span>
+        <span class="tool-name">Rain 12✦</span>
+      </button>
+      <button class="tool-btn" data-tool="smite" title="Lightning Smite — Banish Stalkers (8) — 10✦">
+        <span class="tool-icon">⚡</span>
+        <span class="tool-name">Smite 10✦</span>
       </button>
     </nav>
 
@@ -116,7 +154,7 @@
           </div>
         </div>
         <div class="inspector-header-actions">
-          <button id="btn-memory-overlay" class="mini-btn" title="Toggle debug memory & social map overlay">Map</button>
+          <button id="btn-lineage" class="mini-btn" title="View family lineage tree">Tree</button>
           <button id="btn-follow" class="mini-btn" title="Follow this creature">Follow</button>
           <button id="btn-close-inspector" class="mini-btn" title="Close inspector">✕</button>
         </div>
@@ -126,16 +164,10 @@
 
       <div class="insp-activity-box">
         <div>
-          <span class="insp-label">Activity & Motivation</span>
+          <span class="insp-label">Activity</span>
           <span id="insp-activity" class="insp-activity-text">Wandering</span>
-          <div id="insp-motivation" class="insp-motivation-text">—</div>
         </div>
         <span id="insp-affect-badge" class="affect-badge calm">Calm</span>
-      </div>
-
-      <div class="affect-meters">
-        <div class="affect-chip">Comfort <strong id="insp-comfort-val">62%</strong></div>
-        <div class="affect-chip">Stress <strong id="insp-stress-val">12%</strong></div>
       </div>
 
       <div class="need-bars">
@@ -178,41 +210,16 @@
           <span class="insp-label">Offspring</span>
           <span id="insp-offspring" class="meta-val">0</span>
         </div>
-        <div class="meta-item">
-          <span class="insp-label">Speed</span>
-          <span id="insp-speed" class="meta-val">—</span>
-        </div>
-        <div class="meta-item">
-          <span class="insp-label">Curiosity</span>
-          <span id="insp-curiosity" class="meta-val">—</span>
-        </div>
+      </div>
+
+      <div class="insp-parents-section">
+        <span class="insp-label">Home Hearth</span>
+        <div id="insp-provisioning-summary" class="parents-list">None yet</div>
       </div>
 
       <div class="insp-parents-section">
         <span class="insp-label">Parents</span>
-        <div id="insp-parents" class="parents-list">First-born (no parents)</div>
-      </div>
-
-      <div class="insp-section">
-        <span class="insp-label">Provisioning</span>
-        <div id="insp-provisioning-summary" class="parents-list"></div>
-        <div id="insp-provisioning-meta" class="memory-meta"></div>
-      </div>
-
-      <div class="insp-section">
-        <span class="insp-label">Social Bonds</span>
-        <div id="insp-social-summary" class="parents-list"></div>
-        <ul id="insp-bonds" class="memory-list"></ul>
-      </div>
-
-      <div class="insp-section">
-        <span class="insp-label">Remembered Places</span>
-        <ul id="insp-memories" class="memory-list"></ul>
-      </div>
-
-      <div class="insp-section">
-        <span class="insp-label">Life Journal</span>
-        <ul id="insp-journal" class="journal-list"></ul>
+        <div id="insp-parents" class="parents-list">First-born</div>
       </div>
     </aside>
 
@@ -296,6 +303,17 @@
           <button id="modal-cancel" class="ctrl-btn">Cancel</button>
           <button id="modal-confirm" class="ctrl-btn danger-confirm">Create New World</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Lineage Tree Modal -->
+    <div id="lineage-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Family Lineage Tree">
+      <div class="modal-card lineage-card glass-panel">
+        <div class="panel-header compact">
+          <h3 id="lineage-title">Family Lineage</h3>
+          <button id="btn-close-lineage" class="mini-btn" title="Close lineage tree">✕</button>
+        </div>
+        <div id="lineage-tree-body" class="lineage-tree-body"></div>
       </div>
     </div>
 

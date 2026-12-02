@@ -219,3 +219,39 @@ export function isHarshWeather(world: WorldState): boolean {
   if (!isWeatherEnabled(world) || !world.weather) return false;
   return world.weather.kind === "ColdSnap" || world.weather.kind === "Rain";
 }
+
+const SEASON_TARGET_PHASE: Record<Season, number> = {
+  Spring: 0.05,
+  Summer: 0.30,
+  Autumn: 0.55,
+  Winter: 0.80,
+};
+
+/**
+ * Dev tool: shifts the ecological cycle epoch so the world enters the chosen season
+ * without altering simulation age (`simTimeSeconds`).
+ */
+export function devSetSeason(world: WorldState, season: Season): void {
+  const cycle = Math.max(1, SIM_CONFIG.RHYTHM_CYCLE_SECONDS);
+  const targetPhase = SEASON_TARGET_PHASE[season];
+  world.rhythmEpoch = world.simTimeSeconds - targetPhase * cycle;
+  if (!world.weather) {
+    world.weather = createInitialWeather(season);
+  } else {
+    world.weather.temperatureC = computeAmbientTemperature(season, world.weather.kind);
+  }
+}
+
+/**
+ * Dev tool: immediately sets the active weather kind and resets its duration timer.
+ */
+export function devSetWeather(world: WorldState, kind: WeatherKind): void {
+  const season = getCurrentSeason(world);
+  if (!world.weather) {
+    world.weather = createInitialWeather(season);
+  }
+  world.weather.kind = kind;
+  world.weather.intensity = kind === "Clear" ? 0 : 1;
+  world.weather.remainingSeconds = SIM_CONFIG.WEATHER_MAX_DURATION_SECONDS;
+  world.weather.temperatureC = computeAmbientTemperature(season, kind);
+}

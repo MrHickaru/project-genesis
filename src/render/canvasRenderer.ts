@@ -3,6 +3,12 @@ import { getLifeStage } from "../sim/behavior.ts";
 import { SIM_CONFIG } from "../sim/config.ts";
 import { getFertilityMultiplier } from "../sim/ecology.ts";
 import { getHearthStatus, getPreferredHearthId } from "../sim/hearth.ts";
+import {
+  ensureSanctuary,
+  getSanctuaryBonuses,
+  getSanctuaryNextRequirement,
+  getSanctuaryStageName,
+} from "../sim/sanctuary.ts";
 import { isShoreTile, isWaterTile } from "../sim/terrain.ts";
 import { getCurrentSeason } from "../sim/weather.ts";
 import {
@@ -11,6 +17,7 @@ import {
   FoodItem,
   Hearth,
   MemoryCategory,
+  Predator,
   Tree,
   WorldState,
 } from "../sim/types.ts";
@@ -315,8 +322,27 @@ export class CanvasRenderer {
       }
     }
 
+    // Great Sanctuary monument at the heart of the valley
+    this.renderSanctuary(ctx, world, opts.timeNowSec);
+
     // Particles & ripples
     particles.render(ctx);
+
+    // Wild Stalkers (predators) prowling the valley
+    if (world.predators && world.predators.length > 0) {
+      for (const pred of world.predators) {
+        this.renderPredator(ctx, pred, opts.timeNowSec);
+      }
+    }
+
+    // On-canvas creature emote bubbles for instant readability
+    for (const c of world.creatures) {
+      if (!c.alive) continue;
+      this.renderCreatureEmote(ctx, c, opts.timeNowSec);
+    }
+
+    // Subtle Day/Night ambient tint + flickering Hearth campfire glow at dusk/night
+    this.renderDayNightAndFirelight(ctx, world, worldW, worldH, opts.timeNowSec);
 
     // Divine tool cursor preview
     if (opts.cursorWorld && opts.activeTool !== "inspect") {
@@ -329,6 +355,235 @@ export class CanvasRenderer {
     if (world.weather && world.weather.intensity > 0.05) {
       this.renderWeatherOverlay(ctx, world, viewW, viewH, opts.timeNowSec);
     }
+  }
+
+  private renderPredator(
+    ctx: CanvasRenderingContext2D,
+    p: Predator,
+    timeSec: number,
+  ): void {
+    const pulse = Math.sin(timeSec * 6 + p.x * 0.05) * 1.4;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.facing);
+
+    // Shadow aura
+    ctx.fillStyle = "rgba(18, 8, 28, 0.36)";
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 16, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sleek dark-violet prowling body
+    ctx.fillStyle = "#2b193d";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 13 + pulse * 0.3, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(198, 120, 255, 0.38)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Pointed ears
+    ctx.fillStyle = "#3c2254";
+    ctx.beginPath();
+    ctx.moveTo(4, -5);
+    ctx.lineTo(10, -10);
+    ctx.lineTo(9, -3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(4, 5);
+    ctx.lineTo(10, 10);
+    ctx.lineTo(9, 3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Glowing amber eyes
+    ctx.fillStyle = p.state === "stalking" ? "#ff5a4f" : "#ffbe4f";
+    ctx.beginPath();
+    ctx.arc(8, -3, 1.9, 0, Math.PI * 2);
+    ctx.arc(8, 3, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  private renderCreatureEmote(
+    ctx: CanvasRenderingContext2D,
+    c: Creature,
+    timeSec: number,
+  ): void {
+    let icon: string | null = null;
+    if (c.activity === "Fleeing danger") {
+      icon = "⚠️";
+    } else if (c.activity === "Bonding") {
+      icon = "❤️";
+    } else if (c.activity === "Resting" || c.activity === "Resting near companion") {
+      icon = "💤";
+    } else if (c.activity === "Sheltering") {
+      icon = "⛺";
+    } else if (c.activity === "Building sanctuary") {
+      icon = "🔨";
+    }
+    if (!icon) return;
+
+    const bob = Math.sin(timeSec * 3.5 + c.x * 0.1) * 2.2;
+    ctx.save();
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.globalAlpha = 0.88;
+    ctx.fillText(icon, c.x, c.y - 18 + bob);
+    ctx.restore();
+  }
+
+  private renderDayNightAndFirelight(
+    ctx: CanvasRenderingContext2D,
+    world: WorldState,
+    worldW: number,
+    worldH: number,
+    timeSec: number,
+  ): void {
+    // 0..1 day cycle: 0.0-0.55 bright day, 0.55-0.75 dusk, 0.75-0.90 night, 0.90-1.0 dawn
+    const dayPhase = (world.simTimeSeconds % SIM_CONFIG.DAY_SECONDS) / SIM_CONFIG.DAY_SECONDS;
+    let darkness = 0;
+    if (dayPhase > 0.55 && dayPhase < 0.75) {
+      darkness = ((dayPhase - 0.55) / 0.2) * 0.28;
+    } else if (dayPhase >= 0.75 && dayPhase < 0.9) {
+      darkness = 0.28;
+    } else if (dayPhase >= 0.9) {
+      darkness = ((1 - dayPhase) / 0.1) * 0.28;
+    }
+
+    if (darkness > 0.01) {
+      ctx.save();
+      ctx.fillStyle = `rgba(10, 16, 36, ${darkness.toFixed(3)})`;
+      ctx.fillRect(0, 0, worldW, worldH);
+
+      // Warm flickering campfire glow around every active Hearth at dusk/night
+      const flicker = 0.92 + Math.sin(timeSec * 7.5) * 0.08;
+      for (const h of world.hearths) {
+        if (getHearthStatus(world, h) === "Abandoned") continue;
+        const r = SIM_CONFIG.HEARTH_SHELTER_RADIUS * 1.45 * flicker;
+        const grad = ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, r);
+        grad.addColorStop(0, `rgba(255, 196, 102, ${(darkness * 1.35).toFixed(3)})`);
+        grad.addColorStop(0.45, `rgba(255, 152, 68, ${(darkness * 0.65).toFixed(3)})`);
+        grad.addColorStop(1, "rgba(255, 140, 60, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Sanctuary Beacon glow at night (Stage 1+)
+      const sanc = ensureSanctuary(world);
+      const sancBonuses = getSanctuaryBonuses(world);
+      if (sancBonuses.sanctuaryProtectionRadius > 0) {
+        const sr = sancBonuses.sanctuaryProtectionRadius * flicker;
+        const sgrad = ctx.createRadialGradient(sanc.x, sanc.y, 8, sanc.x, sanc.y, sr);
+        sgrad.addColorStop(0, `rgba(255, 224, 130, ${(darkness * 1.6).toFixed(3)})`);
+        sgrad.addColorStop(0.5, `rgba(255, 190, 96, ${(darkness * 0.7).toFixed(3)})`);
+        sgrad.addColorStop(1, "rgba(255, 180, 80, 0)");
+        ctx.fillStyle = sgrad;
+        ctx.beginPath();
+        ctx.arc(sanc.x, sanc.y, sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  private renderSanctuary(
+    ctx: CanvasRenderingContext2D,
+    world: WorldState,
+    timeSec: number,
+  ): void {
+    const s = ensureSanctuary(world);
+    const pulse = 0.85 + Math.sin(timeSec * 2.2) * 0.15;
+
+    ctx.save();
+    ctx.translate(s.x, s.y);
+
+    // Base stone ring (all stages)
+    ctx.fillStyle = "rgba(18, 28, 22, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 26, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = s.stage >= 2 ? "rgba(246, 214, 120, 0.55)" : "rgba(180, 195, 182, 0.45)";
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 22, 12, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Stage 1+: Stacked Stone Cairn
+    if (s.stage >= 1) {
+      ctx.fillStyle = "#8a9891";
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 15, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#a6b5ad";
+      ctx.beginPath();
+      ctx.ellipse(0, -4, 11, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Stage 2+: Glowing Shrine pillars & golden core
+    if (s.stage >= 2) {
+      ctx.fillStyle = "#c8d4cc";
+      ctx.fillRect(-13, -18, 5, 18);
+      ctx.fillRect(8, -18, 5, 18);
+      ctx.fillStyle = `rgba(248, 218, 120, ${0.75 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(0, -10, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Stage 3+: Tall Valley Beacon Spire
+    if (s.stage >= 3) {
+      ctx.fillStyle = "#dce6de";
+      ctx.beginPath();
+      ctx.moveTo(-8, -12);
+      ctx.lineTo(0, -34);
+      ctx.lineTo(8, -12);
+      ctx.closePath();
+      ctx.fill();
+
+      const orbGrad = ctx.createRadialGradient(0, -34, 1, 0, -34, 12 * pulse);
+      orbGrad.addColorStop(0, "#fffbe0");
+      orbGrad.addColorStop(0.5, "rgba(248, 212, 108, 0.85)");
+      orbGrad.addColorStop(1, "rgba(248, 212, 108, 0)");
+      ctx.fillStyle = orbGrad;
+      ctx.beginPath();
+      ctx.arc(0, -34, 12 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Stage 4: Great Sanctuary pulsing golden rings
+    if (s.stage >= 4) {
+      ctx.strokeStyle = `rgba(255, 226, 130, ${0.5 * pulse})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 34 * pulse, 19 * pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Subtle progress bar under Sanctuary while building (Stages 0..3)
+    if (s.stage < 4) {
+      const req = getSanctuaryNextRequirement(s.stage);
+      const prevReq = s.stage === 0 ? 0 : getSanctuaryNextRequirement(s.stage - 1);
+      const frac = Math.min(1, Math.max(0, (s.progress - prevReq) / Math.max(1, req - prevReq)));
+      ctx.fillStyle = "rgba(12, 20, 16, 0.72)";
+      ctx.fillRect(-20, 18, 40, 4);
+      ctx.fillStyle = "#e6c677";
+      ctx.fillRect(-20, 18, Math.round(40 * frac), 4);
+    }
+
+    // Subtle stage label
+    ctx.font = "600 9px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(236, 242, 236, 0.75)";
+    ctx.fillText(getSanctuaryStageName(s.stage), 0, 31);
+
+    ctx.restore();
   }
 
   private renderWeatherOverlay(
@@ -992,8 +1247,19 @@ export class CanvasRenderer {
       water: "rgba(105, 195, 235, 0.8)",
       spawn: "rgba(246, 224, 150, 0.85)",
       heal: "rgba(255, 225, 120, 0.85)",
+      rain: "rgba(120, 200, 248, 0.85)",
+      smite: "rgba(255, 238, 120, 0.95)",
     };
-    const radius = tool === "water" ? 36 : tool === "heal" ? 26 : 16;
+    const radius =
+      tool === "smite"
+        ? 95
+        : tool === "rain"
+          ? 70
+          : tool === "water"
+            ? 36
+            : tool === "heal"
+              ? 26
+              : 16;
     ctx.save();
     ctx.strokeStyle = colorMap[tool];
     ctx.lineWidth = 1.8;

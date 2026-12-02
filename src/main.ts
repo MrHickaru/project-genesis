@@ -13,7 +13,20 @@ import {
 import { SimulationClock } from "./sim/clock.ts";
 import { SIM_CONFIG } from "./sim/config.ts";
 import { renameHearth } from "./sim/hearth.ts";
-import { DivineTool, WorldState } from "./sim/types.ts";
+import {
+  DIVINE_COSTS,
+  canAffordDivinePower,
+  spendDivinePower,
+  triggerMiracleAwe,
+} from "./sim/divine.ts";
+import { Rng } from "./sim/prng.ts";
+import {
+  divineSmite,
+  divineSummonRain,
+  spawnStalker,
+} from "./sim/threats.ts";
+import { DivineTool, VisualEffectEvent, WorldState } from "./sim/types.ts";
+import { devSetSeason, devSetWeather } from "./sim/weather.ts";
 import {
   createInitialWorld,
   divineCreateWater,
@@ -187,6 +200,38 @@ function main(): void {
         hud.showToast("Please enter a valid hearth name.");
       }
     },
+    onDevSetSeason: (season) => {
+      devSetSeason(world, season);
+      hud.showToast(`Dev: Season shifted to ${season}.`);
+    },
+    onDevSetWeather: (weather) => {
+      devSetWeather(world, weather);
+      const label =
+        weather === "ColdSnap"
+          ? "Cold Snap"
+          : weather === "DrySpell"
+            ? "Dry Spell"
+            : weather;
+      hud.showToast(`Dev: Weather set to ${label}.`);
+    },
+    onDevSpawnStalker: () => {
+      const rng = new Rng(world.rngState);
+      const pred = spawnStalker(world, rng);
+      world.rngState = rng.state;
+      hud.showToast(
+        pred
+          ? "A Wild Stalker has entered the valley!"
+          : "Could not find land to spawn a Stalker.",
+      );
+    },
+    onDevToggleInfiniteDevotion: () => {
+      world.infiniteDevotion = !world.infiniteDevotion;
+      hud.showToast(
+        world.infiniteDevotion
+          ? "Sandbox Mode: Infinite Devotion enabled."
+          : "Divine Economy active (Devotion costs enabled).",
+      );
+    },
   });
 
   if (savedOnStart.ok) {
@@ -223,11 +268,18 @@ function main(): void {
       hud.updateTimeState(paused, clock.speed);
     },
     onApplyTool: (tool, wx, wy) => {
+      if (tool !== "inspect" && !canAffordDivinePower(world, tool)) {
+        hud.showToast(`Not enough Devotion (needs ${DIVINE_COSTS[tool]}✦).`);
+        return;
+      }
+      const aweFx: VisualEffectEvent[] = [];
       switch (tool) {
         case "food": {
           const res = divinePlaceFood(world, wx, wy);
           if (res.effect) {
+            spendDivinePower(world, "food");
             particles.emitFromEvent(res.effect);
+            triggerMiracleAwe(world, wx, wy, 120, "golden berries appearing from nowhere", 0, aweFx);
             sound.playFood();
           } else if (res.reason) hud.showToast(res.reason);
           break;
@@ -235,7 +287,9 @@ function main(): void {
         case "tree": {
           const res = divinePlantTree(world, wx, wy);
           if (res.effect) {
+            spendDivinePower(world, "tree");
             particles.emitFromEvent(res.effect);
+            triggerMiracleAwe(world, wx, wy, 140, "a tree blooming instantaneously", 0, aweFx);
             sound.playTree();
           } else if (res.reason) hud.showToast(res.reason);
           break;
@@ -243,6 +297,7 @@ function main(): void {
         case "water": {
           const res = divineCreateWater(world, wx, wy);
           if (res.ok) {
+            spendDivinePower(world, "water");
             renderer.markTerrainDirty();
             if (res.effect) particles.emitFromEvent(res.effect);
             sound.playWater();
@@ -252,7 +307,9 @@ function main(): void {
         case "spawn": {
           const res = divineSpawnCreature(world, wx, wy);
           if (res.effect) {
+            spendDivinePower(world, "spawn");
             particles.emitFromEvent(res.effect);
+            triggerMiracleAwe(world, wx, wy, 170, "a new being descending into the valley", 3, aweFx);
             sound.playSpawn();
           }
           if (res.creature) selectedCreatureId = res.creature.id;
@@ -262,7 +319,9 @@ function main(): void {
         case "heal": {
           const res = divineHealCreature(world, wx, wy);
           if (res.effect) {
+            spendDivinePower(world, "heal");
             particles.emitFromEvent(res.effect);
+            triggerMiracleAwe(world, wx, wy, 140, "a radiant healing touch", 3, aweFx);
             sound.playHeal();
           }
           if (res.creature) {
@@ -272,6 +331,31 @@ function main(): void {
           }
           break;
         }
+        case "rain": {
+          const res = divineSummonRain(world, wx, wy, aweFx);
+          if (res.ok) {
+            sound.playWater();
+            hud.showToast("A blessing of Rain falls upon the valley!");
+          } else if (res.reason) {
+            hud.showToast(res.reason);
+          }
+          break;
+        }
+        case "smite": {
+          const res = divineSmite(world, wx, wy, aweFx);
+          if (res.ok) {
+            sound.playSpawn();
+            if (res.banished > 0) {
+              hud.showToast(`Lightning banished ${res.banished} Wild Stalker!`);
+            }
+          } else if (res.reason) {
+            hud.showToast(res.reason);
+          }
+          break;
+        }
+      }
+      for (const fx of aweFx) {
+        particles.emitFromEvent(fx);
       }
     },
   });

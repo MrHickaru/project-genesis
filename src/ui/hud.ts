@@ -2,8 +2,29 @@ import { getAffectState } from "../sim/affect.ts";
 import { getLifeStage, getWorkMetabolicMultipliers } from "../sim/behavior.ts";
 import { SIM_CONFIG } from "../sim/config.ts";
 import { getEcologicalPhase, getFertilityMultiplier } from "../sim/ecology.ts";
+import { getDevotion, getWorldEra } from "../sim/divine.ts";
+import {
+  ensureSanctuary,
+  getSanctuaryNextRequirement,
+  getSanctuaryStageName,
+} from "../sim/sanctuary.ts";
 import { getHearthStatus, getPreferredHearthId } from "../sim/hearth.ts";
-import { DivineTool, JournalEntry, SpatialMemory, WorldState } from "../sim/types.ts";
+import {
+  getBandForHearth,
+  getCreatureBand,
+  getDynamicHearthReserveTarget,
+  getEmergentRole,
+  getLineageData,
+  LineageNode,
+} from "../sim/roles.ts";
+import {
+  DivineTool,
+  JournalEntry,
+  Season,
+  SpatialMemory,
+  WeatherKind,
+  WorldState,
+} from "../sim/types.ts";
 import { getCurrentSeason, getWeatherFertilityMultiplier } from "../sim/weather.ts";
 import { formatSimTime, getWorldStats } from "../sim/world.ts";
 
@@ -23,16 +44,19 @@ export interface HudCallbacks {
   onToggleMemoryOverlay: () => void;
   onRenameCreature: (creatureId: string, newName: string) => void;
   onRenameHearth: (hearthId: string, newName: string) => void;
+  onDevSetSeason: (season: Season) => void;
+  onDevSetWeather: (weather: WeatherKind) => void;
+  onDevSpawnStalker: () => void;
+  onDevToggleInfiniteDevotion: () => void;
 }
 
 export class HudController {
   private statPop = document.getElementById("stat-population")!;
-  private statBirths = document.getElementById("stat-births")!;
-  private statDeaths = document.getElementById("stat-deaths")!;
-  private statGen = document.getElementById("stat-generation")!;
   private statTime = document.getElementById("stat-time")!;
   private statHearths = document.getElementById("stat-hearths")!;
   private statEcology = document.getElementById("stat-ecology")!;
+  private statDevotion = document.getElementById("stat-devotion")!;
+  private statSanctuary = document.getElementById("stat-sanctuary")!;
   private saveStatus = document.getElementById("save-status")!;
 
   private btnPause = document.getElementById("btn-pause")!;
@@ -49,10 +73,7 @@ export class HudController {
   private inspSubtitle = document.getElementById("insp-subtitle")!;
   private inspDeadBanner = document.getElementById("insp-dead-banner")!;
   private inspActivity = document.getElementById("insp-activity")!;
-  private inspMotivation = document.getElementById("insp-motivation")!;
   private inspAffectBadge = document.getElementById("insp-affect-badge")!;
-  private inspComfortVal = document.getElementById("insp-comfort-val")!;
-  private inspStressVal = document.getElementById("insp-stress-val")!;
   private inspHealthVal = document.getElementById("insp-health-val")!;
   private inspHealthBar = document.getElementById("insp-health-bar")!;
   private inspHungerVal = document.getElementById("insp-hunger-val")!;
@@ -63,15 +84,8 @@ export class HudController {
   private inspEnergyBar = document.getElementById("insp-energy-bar")!;
   private inspAge = document.getElementById("insp-age")!;
   private inspOffspring = document.getElementById("insp-offspring")!;
-  private inspSpeed = document.getElementById("insp-speed")!;
-  private inspCuriosity = document.getElementById("insp-curiosity")!;
   private inspParents = document.getElementById("insp-parents")!;
   private inspProvSummary = document.getElementById("insp-provisioning-summary")!;
-  private inspProvMeta = document.getElementById("insp-provisioning-meta")!;
-  private inspSocialSummary = document.getElementById("insp-social-summary")!;
-  private inspBonds = document.getElementById("insp-bonds")!;
-  private inspMemories = document.getElementById("insp-memories")!;
-  private inspJournal = document.getElementById("insp-journal")!;
   private activeInspectedId: string | null = null;
 
   private hearthPanel = document.getElementById("hearth-panel")!;
@@ -89,9 +103,21 @@ export class HudController {
   private hearthFounder = document.getElementById("hearth-founder")!;
   private hearthContributors = document.getElementById("hearth-contributors")!;
   private activeHearthId: string | null = null;
+  private btnLineage = document.getElementById("btn-lineage") as HTMLButtonElement;
+  private lineageBackdrop = document.getElementById("lineage-backdrop")!;
+  private lineageTitle = document.getElementById("lineage-title")!;
+  private lineageTreeBody = document.getElementById("lineage-tree-body")!;
+  private btnCloseLineage = document.getElementById("btn-close-lineage") as HTMLButtonElement;
+  private lastWorldRef: WorldState | null = null;
   private btnFollow = document.getElementById("btn-follow") as HTMLButtonElement;
-  private btnMemoryOverlay = document.getElementById("btn-memory-overlay") as HTMLButtonElement;
   private btnSound = document.getElementById("btn-sound") as HTMLButtonElement;
+  private btnDevTools = document.getElementById("btn-dev-tools") as HTMLButtonElement;
+  private devPanel = document.getElementById("dev-panel")!;
+  private btnCloseDev = document.getElementById("btn-close-dev") as HTMLButtonElement;
+  private devSeasonBtns = Array.from(document.querySelectorAll<HTMLButtonElement>(".dev-season-btn"));
+  private devWeatherBtns = Array.from(document.querySelectorAll<HTMLButtonElement>(".dev-weather-btn"));
+  private btnDevStalker = document.getElementById("btn-dev-stalker") as HTMLButtonElement;
+  private btnDevInfinite = document.getElementById("btn-dev-infinite") as HTMLButtonElement;
 
   private chroniclePanel = document.getElementById("chronicle-panel")!;
   private eventLogList = document.getElementById("event-log-list")!;
@@ -115,6 +141,42 @@ export class HudController {
       });
     }
 
+    this.btnDevTools.addEventListener("click", () => {
+      const open = this.devPanel.classList.toggle("hidden") === false;
+      this.btnDevTools.classList.toggle("active", open);
+    });
+    this.btnLineage.addEventListener("click", () => {
+      if (this.lastWorldRef && this.activeInspectedId) {
+        this.openLineageModal(this.lastWorldRef, this.activeInspectedId);
+      }
+    });
+    this.btnCloseLineage.addEventListener("click", () => {
+      this.lineageBackdrop.classList.add("hidden");
+    });
+    this.lineageBackdrop.addEventListener("click", (e) => {
+      if (e.target === this.lineageBackdrop) {
+        this.lineageBackdrop.classList.add("hidden");
+      }
+    });
+    this.btnCloseDev.addEventListener("click", () => {
+      this.devPanel.classList.add("hidden");
+      this.btnDevTools.classList.remove("active");
+    });
+    for (const btn of this.devSeasonBtns) {
+      btn.addEventListener("click", () => {
+        const season = btn.dataset.season as Season | undefined;
+        if (season) this.cb.onDevSetSeason(season);
+      });
+    }
+    for (const btn of this.devWeatherBtns) {
+      btn.addEventListener("click", () => {
+        const weather = btn.dataset.weather as WeatherKind | undefined;
+        if (weather) this.cb.onDevSetWeather(weather);
+      });
+    }
+    this.btnDevStalker.addEventListener("click", () => this.cb.onDevSpawnStalker());
+    this.btnDevInfinite.addEventListener("click", () => this.cb.onDevToggleInfiniteDevotion());
+
     for (const btn of this.toolBtns) {
       btn.addEventListener("click", () => {
         const tool = (btn.dataset.tool ?? "inspect") as DivineTool;
@@ -128,10 +190,6 @@ export class HudController {
 
     this.btnFollow.addEventListener("click", () => {
       this.cb.onToggleFollow();
-    });
-
-    this.btnMemoryOverlay.addEventListener("click", () => {
-      this.cb.onToggleMemoryOverlay();
     });
 
     this.btnSound.addEventListener("click", () => {
@@ -266,11 +324,9 @@ export class HudController {
     following: boolean,
     showMemoryOverlay: boolean,
   ): void {
+    this.lastWorldRef = world;
     const stats = getWorldStats(world);
     this.statPop.textContent = String(stats.livingCount);
-    this.statBirths.textContent = String(stats.totalBirths);
-    this.statDeaths.textContent = String(stats.totalDeaths);
-    this.statGen.textContent = String(stats.highestGeneration);
     this.statTime.textContent = formatSimTime(stats.simTimeSeconds);
     const activeHearths = world.hearths.filter(
       (h) => getHearthStatus(world, h) !== "Abandoned",
@@ -294,6 +350,23 @@ export class HudController {
       world.weather !== undefined ? ` · ${Math.round(world.weather.temperatureC)}°C` : "";
     this.statEcology.textContent = `${season} · ${weatherLabel}${tempStr}`;
     this.statEcology.title = `${ecoPhase} (${ecoMult.toFixed(2)}× berry growth)`;
+
+    const dev = Math.floor(getDevotion(world));
+    this.statDevotion.textContent = world.infiniteDevotion ? "∞✦" : `${dev}✦`;
+    const sanc = ensureSanctuary(world);
+    const sancName = getSanctuaryStageName(sanc.stage);
+    this.statSanctuary.textContent =
+      sanc.stage >= 4
+        ? `${sancName} ★`
+        : `${sancName} ${sanc.progress}/${getSanctuaryNextRequirement(sanc.stage)}`;
+    this.btnDevInfinite.classList.toggle("active", Boolean(world.infiniteDevotion));
+
+    for (const btn of this.devSeasonBtns) {
+      btn.classList.toggle("active", btn.dataset.season === season);
+    }
+    for (const btn of this.devWeatherBtns) {
+      btn.classList.toggle("active", btn.dataset.weather === weatherKind);
+    }
 
     this.updateInspector(world, selectedCreatureId, following, showMemoryOverlay);
     this.updateHearthInspector(world, selectedCreatureId ? null : selectedHearthId);
@@ -335,8 +408,6 @@ export class HudController {
     this.inspectorPanel.classList.remove("hidden");
     this.btnFollow.classList.toggle("active", following && Boolean(living));
     this.btnFollow.disabled = !living;
-    this.btnMemoryOverlay.classList.toggle("active", showMemoryOverlay && Boolean(living));
-    this.btnMemoryOverlay.disabled = !living;
 
     if (living) {
       this.inspDeadBanner.classList.add("hidden");
@@ -344,13 +415,10 @@ export class HudController {
       this.inspName.textContent = living.name;
       this.inspSubtitle.textContent = `Gen ${living.generation} · ${getLifeStage(living)}`;
       this.inspActivity.textContent = living.activity;
-      this.inspMotivation.textContent = living.motivation;
 
       const affectState = getAffectState(living.affect);
       this.inspAffectBadge.textContent = affectState;
       this.inspAffectBadge.className = `affect-badge ${affectState.toLowerCase()}`;
-      this.inspComfortVal.textContent = `${Math.round(living.affect.comfort)}%`;
-      this.inspStressVal.textContent = `${Math.round(living.affect.stress)}%`;
 
       const h = Math.round(living.health);
       const hu = Math.round(living.hunger);
@@ -372,14 +440,9 @@ export class HudController {
       const ageDays = (living.ageSeconds / SIM_CONFIG.DAY_SECONDS).toFixed(1);
       this.inspAge.textContent = `${ageDays} days`;
       this.inspOffspring.textContent = String(living.offspringCount);
-      this.inspSpeed.textContent = `${Math.round(living.traits.speedGene * 100)}%`;
-      this.inspCuriosity.textContent = `${Math.round(living.traits.curiosity * 100)}%`;
 
       this.renderParents(world, living.parentIds);
       this.renderProvisioning(world, living);
-      this.renderSocial(world, living);
-      this.renderMemories(world, living.memories, world.tileSize);
-      this.renderJournal(living.journal);
     } else if (record) {
       // Viewing a deceased ancestor from lineage history
       this.inspSwatch.style.background = `hsl(${record.hue}, ${Math.max(20, record.saturation - 20)}%, 48%)`;
@@ -391,11 +454,8 @@ export class HudController {
         : "?";
       this.inspDeadBanner.textContent = `Passed away (${record.deathCause ?? "unknown"}) after ${livedDays} days.`;
       this.inspActivity.textContent = "At rest in memory";
-      this.inspMotivation.textContent = "Ancestral record";
       this.inspAffectBadge.textContent = "At Rest";
       this.inspAffectBadge.className = "affect-badge calm";
-      this.inspComfortVal.textContent = "—";
-      this.inspStressVal.textContent = "—";
 
       this.inspHealthVal.textContent = "0%";
       this.inspHealthBar.style.width = "0%";
@@ -408,14 +468,8 @@ export class HudController {
 
       this.inspAge.textContent = `${livedDays} days`;
       this.inspOffspring.textContent = String(record.offspringCount);
-      this.inspSpeed.textContent = "—";
-      this.inspCuriosity.textContent = "—";
-
+      this.inspProvSummary.textContent = "—";
       this.renderParents(world, record.parentIds);
-      this.inspSocialSummary.innerHTML = "";
-      this.inspBonds.innerHTML = '<li class="empty-note">No active social bonds.</li>';
-      this.renderMemories(world, [], world.tileSize);
-      this.renderJournal(record.journal ?? []);
     }
   }
 
@@ -446,13 +500,8 @@ export class HudController {
       });
       this.inspProvSummary.appendChild(btn);
     } else if (!creature.carriedFood) {
-      this.inspProvSummary.textContent = "No familiar hearth yet";
+      this.inspProvSummary.textContent = "None yet";
     }
-
-    const mult = getWorkMetabolicMultipliers(world, creature);
-    const costTag =
-      mult.energy > 1 ? ` · Effort ${mult.energy.toFixed(2)}×` : "";
-    this.inspProvMeta.textContent = `Deposited: ${creature.berriesDeposited} · From hearths: ${creature.berriesConsumedFromHearths}${costTag}`;
   }
 
   private updateHearthInspector(
@@ -493,7 +542,8 @@ export class HudController {
 
     const count = hearth.storedFood.length;
     const cap = SIM_CONFIG.HEARTH_CAPACITY;
-    this.hearthReserveVal.textContent = `${count} / ${cap}`;
+    const target = getDynamicHearthReserveTarget(world, hearth);
+    this.hearthReserveVal.textContent = `${count} / ${cap} (target ${target})`;
     this.hearthReserveBar.style.width = `${Math.round((count / cap) * 100)}%`;
 
     this.hearthDeposited.textContent = String(hearth.totalDeposited);
@@ -560,159 +610,6 @@ export class HudController {
     }
   }
 
-  private renderSocial(
-    world: WorldState,
-    creature: NonNullable<WorldState["creatures"][number]>,
-  ): void {
-    this.inspSocialSummary.innerHTML = "";
-    this.inspBonds.innerHTML = "";
-
-    if (creature.primaryCaregiverId) {
-      const cg = world.lineage[creature.primaryCaregiverId];
-      if (cg) {
-        const btn = document.createElement("button");
-        btn.className = "parent-link";
-        btn.textContent = `Caregiver: ${cg.name}`;
-        btn.addEventListener("click", () => this.cb.onSelectCreature(cg.id));
-        this.inspSocialSummary.appendChild(btn);
-      }
-    }
-
-    const livingOffspring = world.creatures.filter(
-      (c) => c.alive && c.parentIds.includes(creature.id),
-    );
-    for (const child of livingOffspring.slice(0, 4)) {
-      const btn = document.createElement("button");
-      btn.className = "parent-link";
-      btn.textContent = `Offspring: ${child.name}`;
-      btn.addEventListener("click", () => this.cb.onSelectCreature(child.id));
-      this.inspSocialSummary.appendChild(btn);
-    }
-
-    const sortedBonds = [...creature.socialBonds]
-      .filter((b) => b.familiarity >= 8 || b.attachment >= 15)
-      .sort(
-        (a, b) =>
-          b.attachment * 0.6 + b.familiarity * 0.4 -
-          (a.attachment * 0.6 + a.familiarity * 0.4),
-      )
-      .slice(0, 5);
-
-    if (sortedBonds.length === 0) {
-      const li = document.createElement("li");
-      li.className = "empty-note";
-      li.textContent = "No familiar companions yet.";
-      this.inspBonds.appendChild(li);
-      return;
-    }
-
-    for (const bond of sortedBonds) {
-      const rec = world.lineage[bond.targetId];
-      const alive = world.creatures.some((c) => c.alive && c.id === bond.targetId);
-      const name = rec ? (alive ? rec.name : `${rec.name} †`) : bond.targetId;
-      const tag =
-        creature.primaryCaregiverId === bond.targetId
-          ? "Caregiver"
-          : bond.attachment >= 60
-          ? "Strong attachment"
-          : bond.familiarity >= 35
-          ? "Familiar"
-          : "Acquainted";
-
-      const li = document.createElement("li");
-      li.className = "memory-item";
-
-      const btn = document.createElement("button");
-      btn.className = "parent-link";
-      btn.textContent = name;
-      btn.addEventListener("click", () => this.cb.onSelectCreature(bond.targetId));
-
-      const meta = document.createElement("span");
-      meta.className = "memory-meta";
-      meta.textContent = `${tag} · Fam ${Math.round(bond.familiarity)}% · Att ${Math.round(bond.attachment)}%`;
-
-      li.appendChild(btn);
-      li.appendChild(meta);
-      this.inspBonds.appendChild(li);
-    }
-  }
-
-  private renderMemories(
-    world: WorldState,
-    memories: SpatialMemory[],
-    tileSize: number,
-  ): void {
-    this.inspMemories.innerHTML = "";
-    if (memories.length === 0) {
-      const li = document.createElement("li");
-      li.className = "empty-note";
-      li.textContent = "No strong spatial associations yet.";
-      this.inspMemories.appendChild(li);
-      return;
-    }
-
-    const sorted = [...memories]
-      .sort(
-        (a, b) =>
-          b.strength * b.reliability - a.strength * a.reliability,
-      )
-      .slice(0, 5);
-
-    const labels: Record<SpatialMemory["category"], string> = {
-      food: "Food spot",
-      water: "Water edge",
-      restorative: "Restful spot",
-      distress: "Hardship spot",
-    };
-
-    for (const mem of sorted) {
-      const li = document.createElement("li");
-      li.className = "memory-item";
-
-      const tx = Math.floor(mem.x / tileSize);
-      const ty = Math.floor(mem.y / tileSize);
-      const sourceName = mem.learnedFromId
-        ? world.lineage[mem.learnedFromId]?.name ?? "another"
-        : null;
-      const provText =
-        mem.origin === "observed"
-          ? `Observed (${sourceName ?? "other"})${mem.personallyVerified ? " · Verified" : " · Unverified"}`
-          : mem.origin === "legacy"
-          ? "Legacy"
-          : "Personal";
-
-      const left = document.createElement("span");
-      left.textContent = `${labels[mem.category]} (${tx},${ty})`;
-
-      const right = document.createElement("span");
-      right.className = "memory-meta";
-      right.textContent = `${provText} · ${Math.round(mem.reliability * 100)}% rel`;
-
-      li.appendChild(left);
-      li.appendChild(right);
-      this.inspMemories.appendChild(li);
-    }
-  }
-
-  private renderJournal(entries: JournalEntry[]): void {
-    this.inspJournal.innerHTML = "";
-    if (entries.length === 0) {
-      const li = document.createElement("li");
-      li.className = "empty-note";
-      li.textContent = "No recorded moments yet.";
-      this.inspJournal.appendChild(li);
-      return;
-    }
-
-    for (const entry of entries.slice(0, 12)) {
-      const li = document.createElement("li");
-      li.className = "journal-item";
-      const day = Math.floor(entry.timeSeconds / SIM_CONFIG.DAY_SECONDS) + 1;
-      li.textContent = `D${day} · ${entry.text}`;
-      this.inspJournal.appendChild(li);
-    }
-  }
-
   private renderParents(world: WorldState, parentIds: string[]): void {
     this.inspParents.innerHTML = "";
     if (parentIds.length === 0) {
@@ -761,5 +658,64 @@ export class HudController {
       }
       this.eventLogList.appendChild(li);
     }
+  }
+
+  private openLineageModal(world: WorldState, creatureId: string): void {
+    const data = getLineageData(world, creatureId);
+    if (!data) return;
+
+    this.lineageTitle.textContent = `Lineage of ${data.creature.name} (Gen ${data.creature.generation})`;
+    this.lineageTreeBody.innerHTML = "";
+
+    const renderTier = (label: string, nodes: LineageNode[], highlightId?: string) => {
+      if (nodes.length === 0) return;
+      const tier = document.createElement("div");
+      tier.className = "lineage-tier";
+
+      const title = document.createElement("div");
+      title.className = "lineage-tier-label";
+      title.textContent = label;
+      tier.appendChild(title);
+
+      const list = document.createElement("div");
+      list.className = "lineage-nodes";
+
+      for (const node of nodes) {
+        const btn = document.createElement("button");
+        btn.className = "lineage-node";
+        if (node.id === highlightId) btn.classList.add("current");
+        if (!node.alive) btn.classList.add("deceased");
+
+        const dot = document.createElement("span");
+        dot.className = "lineage-dot";
+        dot.style.background = `hsl(${node.hue}, ${node.saturation}%, 60%)`;
+        btn.appendChild(dot);
+
+        const roleSuffix = node.role ? ` · ${node.role}` : "";
+        const lifeSuffix = node.alive ? "" : " †";
+        btn.appendChild(
+          document.createTextNode(
+            `${node.name}${lifeSuffix} (G${node.generation}${roleSuffix})`,
+          ),
+        );
+
+        btn.addEventListener("click", () => {
+          this.cb.onSelectCreature(node.id);
+          this.openLineageModal(world, node.id);
+        });
+        list.appendChild(btn);
+      }
+
+      tier.appendChild(list);
+      this.lineageTreeBody.appendChild(tier);
+    };
+
+    renderTier("Grandparents", data.grandparents);
+    renderTier("Parents", data.parents);
+    renderTier("Selected & Siblings", [data.creature, ...data.siblings], data.creature.id);
+    renderTier("Children", data.children);
+    renderTier("Grandchildren", data.grandchildren);
+
+    this.lineageBackdrop.classList.remove("hidden");
   }
 }

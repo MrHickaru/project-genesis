@@ -8,6 +8,12 @@ import {
   getWeatherFertilityMultiplier,
   updateWeather,
 } from "./weather.ts";
+import { updateDivineEconomy } from "./divine.ts";
+import {
+  getSanctuaryBonuses,
+  updateSanctuaryBuilding,
+} from "./sanctuary.ts";
+import { updatePredators } from "./threats.ts";
 import { createFounderTraits, inheritTraits } from "./genetics.ts";
 import {
   dropCarriedFood,
@@ -357,11 +363,17 @@ export function stepWorld(
     }
   }
 
-  // 1. Update ecological rhythm, hearths, claims, and tree berry production
+  // 1. Update ecological rhythm, hearths, claims, divine economy, sanctuary, and predators
   pruneExpiredClaimsAndReservations(world);
   updateHearthsAndSpoilage(world);
+  updateDivineEconomy(world, dt);
+  updateSanctuaryBuilding(world, dt, rng, effects);
+  updatePredators(world, dt, rng, effects);
 
-  const fertility = getFertilityMultiplier(world) * getWeatherFertilityMultiplier(world);
+  const fertility =
+    getFertilityMultiplier(world) *
+    getWeatherFertilityMultiplier(world) *
+    getSanctuaryBonuses(world).fertilityMultiplier;
   const currentEcoPhase = getEcologicalPhase(world);
   if (currentEcoPhase !== world.lastEcologyPhase) {
     world.lastEcologyPhase = currentEcoPhase;

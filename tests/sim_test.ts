@@ -4,7 +4,21 @@ import { getWorkMetabolicMultipliers } from "../src/sim/behavior.ts";
 import { SimulationClock } from "../src/sim/clock.ts";
 import { SIM_CONFIG } from "../src/sim/config.ts";
 import { getEcologicalPhase, getFertilityMultiplier } from "../src/sim/ecology.ts";
-import { getCreatureShelterStatus, getCurrentSeason } from "../src/sim/weather.ts";
+import { getCreatureShelterStatus, getCurrentSeason, devSetSeason } from "../src/sim/weather.ts";
+import {
+  getBandForHearth,
+  getCreatureBand,
+  getDynamicHearthReserveTarget,
+  getEmergentRole,
+  getLineageData,
+} from "../src/sim/roles.ts";
+import { getDevotion, getWorldEra, spendDivinePower } from "../src/sim/divine.ts";
+import { divineSmite, divineSummonRain, spawnStalker } from "../src/sim/threats.ts";
+import {
+  contributeToSanctuary,
+  ensureSanctuary,
+  getSanctuaryBonuses,
+} from "../src/sim/sanctuary.ts";
 import { inheritTraits } from "../src/sim/genetics.ts";
 import {
   claimFoodResource,
@@ -909,4 +923,147 @@ Deno.test("save schema v4 migrates cleanly to v5 with initialized weather and se
     assert(res.save.world.weather !== undefined, "weather initialized on migration");
     assert(res.save.world.lastSeason === "Spring", "season initialized on migration");
   }
+});
+
+
+Deno.test("Phase 5: emergent roles derive organically from traits and lived experience", () => {
+  const world = createInitialWorld(505);
+  const c = world.creatures[0];
+
+  // Make creature an Explorer via high curiosity, speed, and personal memories
+  c.traits.curiosity = 0.92;
+  c.traits.speedGene = 1.2;
+  reinforceMemory(c, "food", c.x + 80, c.y, 1, 0.4);
+  reinforceMemory(c, "water", c.x - 80, c.y, 2, 0.4);
+  reinforceMemory(c, "restorative", c.x, c.y + 80, 3, 0.4);
+  const explorerRole = getEmergentRole(world, c);
+  assert(
+    explorerRole.role === "Explorer",
+    `expected Explorer, got ${explorerRole.role}`,
+  );
+
+  // Make creature an Elder Keeper when Elder with >= 4 memories
+  c.ageSeconds = c.traits.maxAgeSeconds * 0.82;
+  reinforceMemory(c, "food", c.x + 140, c.y + 40, 4, 0.4);
+  const elderRole = getEmergentRole(world, c);
+  assert(
+    elderRole.role === "Elder Keeper",
+    `expected Elder Keeper, got ${elderRole.role}`,
+  );
+});
+
+Deno.test("Phase 5: dynamic hearth reserves scale with household size and season, and bands emerge", () => {
+  const world = createInitialWorld(506);
+  const founder = world.creatures[0];
+  const companion = world.creatures[1];
+  const food = world.foods[0];
+
+  pickupGroundFood(world, founder, food.id);
+  const hearth = createHearthWithCarriedFood(world, founder, founder.x, founder.y, new Rng(506));
+  assert(hearth !== null, "expected hearth to be created");
+
+  // Single member in Spring
+  devSetSeason(world, "Spring");
+  const baseTarget = getDynamicHearthReserveTarget(world, hearth!);
+
+  // Add second affiliated member -> band emerges and reserve target increases
+  companion.hearthAssociations.push({
+    hearthId: hearth!.id,
+    familiarity: 40,
+    lastSeenAt: world.simTimeSeconds,
+    lastKnownFoodCount: 1,
+    lastUsedAt: world.simTimeSeconds,
+  });
+  const twoMemberTarget = getDynamicHearthReserveTarget(world, hearth!);
+  assert(
+    twoMemberTarget > baseTarget,
+    `expected target to grow with members (${twoMemberTarget} > ${baseTarget})`,
+  );
+
+  const band = getBandForHearth(world, hearth!);
+  assert(band !== null && band.memberIds.length >= 2, "expected emergent band with >= 2 members");
+  assert(getCreatureBand(world, companion)?.hearthId === hearth!.id, "expected companion to belong to hearth band");
+
+  // Winter increases target reserve further
+  devSetSeason(world, "Winter");
+  const winterTarget = getDynamicHearthReserveTarget(world, hearth!);
+  assert(
+    winterTarget >= twoMemberTarget,
+    `expected winter target (${winterTarget}) >= spring target (${twoMemberTarget})`,
+  );
+});
+
+Deno.test("Phase 5: lineage tree resolves parents, siblings, and children across living and lineage records", () => {
+  const world = createInitialWorld(507);
+  const parentA = world.creatures[0];
+  const parentB = world.creatures[1];
+
+  // Create two siblings manually in lineage + living state
+  const child1 = world.creatures[2];
+  const child2 = world.creatures[3];
+  child1.parentIds = [parentA.id, parentB.id];
+  child1.generation = 2;
+  child2.parentIds = [parentA.id, parentB.id];
+  child2.generation = 2;
+  world.lineage[child1.id].parentIds = [parentA.id, parentB.id];
+  world.lineage[child2.id].parentIds = [parentA.id, parentB.id];
+
+  const tree = getLineageData(world, child1.id);
+  assert(tree !== null, "expected lineage data");
+  assert(tree!.parents.length === 2, `expected 2 parents, got ${tree!.parents.length}`);
+  assert(tree!.siblings.some((s) => s.id === child2.id), "expected child2 as sibling");
+
+  const parentTree = getLineageData(world, parentA.id);
+  assert(parentTree !== null && parentTree.children.length === 2, "expected parentA to have 2 children");
+});
+
+
+Deno.test("v1.0: divine economy tracks devotion, era progression, and rain blessing", () => {
+  const world = createInitialWorld(601);
+  assert(getDevotion(world) === 45, "expected initial devotion of 45");
+  assert(getWorldEra(world) === "Age of Awakening", "expected Age of Awakening");
+
+  const fx: Array<{ kind: string; x: number; y: number }> = [];
+  const res = divineSummonRain(world, world.creatures[0].x, world.creatures[0].y, fx as never);
+  assert(res.ok, "expected rain blessing to succeed");
+  assert(world.weather?.kind === "Rain", "expected weather to become Rain");
+  assert((world.miraclesWitnessed ?? 0) >= 1, "expected nearby beings to witness rain miracle");
+});
+
+Deno.test("v1.0: Wild Stalker spawns, is banished by Lightning Smite, and inspires awe", () => {
+  const world = createInitialWorld(602);
+  const stalker = spawnStalker(world, new Rng(602));
+  assert(stalker !== null, "expected stalker to spawn");
+  assert((world.predators?.length ?? 0) === 1, "expected 1 active predator");
+
+  const fx: Array<{ kind: string; x: number; y: number }> = [];
+  const smite = divineSmite(world, stalker!.x, stalker!.y, fx as never);
+  assert(smite.ok && smite.banished === 1, "expected lightning smite to banish stalker");
+  assert((world.predators?.length ?? 0) === 0, "expected 0 active predators after smite");
+
+  // Devotion spending respects balance
+  world.devotion = 2;
+  assert(!spendDivinePower(world, "smite"), "expected smite to fail when devotion < 10");
+});
+
+
+Deno.test("Sanctuary: contributions upgrade stages and unlock real valley bonuses", () => {
+  const world = createInitialWorld(701);
+  const s = ensureSanctuary(world);
+  assert(s.stage === 0, "expected initial Sanctuary stage 0");
+  assert(getSanctuaryBonuses(world).devotionPerSec === 0, "stage 0 has no devotion bonus");
+
+  const fx: Array<{ kind: string; x: number; y: number }> = [];
+  for (let i = 0; i < 5; i++) {
+    contributeToSanctuary(world, "Tester", fx as never);
+  }
+  assert(s.stage === 1, `expected stage 1 (Stone Cairn) after 5 contributions, got ${s.stage}`);
+  assert(
+    getSanctuaryBonuses(world).deterrenceRadiusBonus > 1,
+    "expected Stone Cairn to boost hearthfire deterrence radius",
+  );
+  assert(
+    getSanctuaryBonuses(world).devotionPerSec > 0,
+    "expected Stone Cairn to grant passive devotion",
+  );
 });

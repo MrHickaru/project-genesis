@@ -6,7 +6,39 @@ export type DivineTool =
   | "tree"
   | "water"
   | "spawn"
-  | "heal";
+  | "heal"
+  | "rain"
+  | "smite";
+
+export type WorldEra =
+  | "Age of Awakening"
+  | "Age of Hearths"
+  | "Age of Kin"
+  | "Age of Devotion";
+
+export interface Predator {
+  id: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: number;
+  health: number; // 0..100
+  energy: number; // 0..100
+  ageSeconds: number;
+  maxAgeSeconds: number;
+  targetCreatureId: string | null;
+  state: "prowling" | "stalking" | "fleeing";
+}
+
+export interface SanctuaryState {
+  x: number;
+  y: number;
+  /** 0: Foundation, 1: Stone Cairn, 2: Glowing Shrine, 3: Valley Beacon, 4: Great Sanctuary */
+  stage: number;
+  progress: number;
+  totalContributions: number;
+}
 
 export type CreatureActivity =
   | "Wandering"
@@ -24,9 +56,32 @@ export type CreatureActivity =
   | "Seeking surplus food"
   | "Carrying food to hearth"
   | "Seeking shelter"
-  | "Sheltering";
+  | "Sheltering"
+  | "Fleeing danger"
+  | "Building sanctuary";
 
 export type LifeStage = "Young" | "Adult" | "Elder";
+
+export type EmergentRole =
+  | "Provider"
+  | "Explorer"
+  | "Caretaker"
+  | "Elder Keeper"
+  | "Wanderer";
+
+export interface RoleAssessment {
+  role: EmergentRole;
+  reason: string;
+  /** 0..1 gentle affinity strength */
+  strength: number;
+}
+
+export interface BandInfo {
+  hearthId: string;
+  name: string;
+  hue: number;
+  memberIds: string[];
+}
 
 export type EventCategory =
   | "birth"
@@ -202,7 +257,9 @@ export type JournalKind =
   | "hearth"
   | "provisioning"
   | "weather"
-  | "shelter";
+  | "shelter"
+  | "miracle"
+  | "danger";
 
 export interface JournalEntry {
   timeSeconds: number;
@@ -352,7 +409,10 @@ export interface VisualEffectEvent {
     | "learn"
     | "pickup"
     | "deposit"
-    | "hearth";
+    | "hearth"
+    | "rain"
+    | "smite"
+    | "awe";
   x: number;
   y: number;
   hue?: number;
@@ -381,6 +441,14 @@ export interface WorldState {
   totalBirths: number;
   totalDeaths: number;
   highestGeneration: number;
+  /** v1.0 Divine Economy, Faith & Threats */
+  devotion?: number;
+  totalDevotionEarned?: number;
+  miraclesWitnessed?: number;
+  infiniteDevotion?: boolean;
+  predators?: Predator[];
+  predatorSpawnCooldown?: number;
+  sanctuary?: SanctuaryState;
   /** Transient runtime claims/reservations (cleared & rebuilt on load) */
   resourceClaims?: ResourceClaim[];
   depositReservations?: DepositReservation[];

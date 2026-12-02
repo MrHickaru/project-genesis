@@ -192,6 +192,10 @@ export class InputController {
         this.cb.setTool("spawn");
       } else if (key === "6") {
         this.cb.setTool("heal");
+      } else if (key === "7") {
+        this.cb.setTool("rain");
+      } else if (key === "8") {
+        this.cb.setTool("smite");
       } else if (key === "escape") {
         this.cb.setTool("inspect");
         this.cb.onSelectCreature(null);

@@ -781,3 +781,160 @@ html, body, #app {
     display: none;
   }
 }
+
+/* Dev Tools Popover */
+#dev-panel {
+  position: fixed;
+  top: 66px;
+  right: 12px;
+  width: 248px;
+  padding: 12px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#dev-panel.hidden {
+  display: none;
+}
+
+.dev-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dev-btn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.dev-season-btn,
+.dev-weather-btn {
+  font-size: 0.76rem;
+  padding: 6px 8px;
+  text-align: center;
+}
+
+/* Phase 5: Emergent Roles, Bands & Lineage Tree */
+.role-band-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(186, 214, 195, 0.12);
+}
+
+.role-pill-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.role-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(230, 198, 119, 0.16);
+  color: var(--accent-gold);
+  border: 1px solid rgba(230, 198, 119, 0.32);
+  white-space: nowrap;
+}
+
+.role-reason {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.band-chip {
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(114, 196, 140, 0.14);
+  color: var(--accent-green);
+  border: 1px solid rgba(114, 196, 140, 0.28);
+  align-self: flex-start;
+}
+
+.band-chip.hidden {
+  display: none;
+}
+
+.lineage-card {
+  width: min(560px, 92vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lineage-tree-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.lineage-tier {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lineage-tier-label {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.lineage-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lineage-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.lineage-node:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(230, 198, 119, 0.45);
+}
+
+.lineage-node.current {
+  background: rgba(230, 198, 119, 0.18);
+  border-color: var(--accent-gold);
+  font-weight: 600;
+}
+
+.lineage-node.deceased {
+  opacity: 0.68;
+}
+
+.lineage-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}

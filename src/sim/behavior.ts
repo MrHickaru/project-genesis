@@ -32,6 +32,7 @@ import {
   isHarshWeather,
   isWeatherEnabled,
 } from "./weather.ts";
+import { getDynamicHearthReserveTarget } from "./roles.ts";
 
 export function getLifeStage(creature: Creature): LifeStage {
   const ageDays = creature.ageSeconds / SIM_CONFIG.DAY_SECONDS;
@@ -1351,7 +1352,8 @@ export function updateCreatureBehavior(
         for (const assoc of creature.hearthAssociations) {
           const h = world.hearths.find((item) => item.id === assoc.hearthId);
           if (!h) continue;
-          if (assoc.lastKnownFoodCount >= SIM_CONFIG.TARGET_HEARTH_RESERVE) continue;
+          const targetReserve = getDynamicHearthReserveTarget(world, h);
+          if (assoc.lastKnownFoodCount >= targetReserve) continue;
           if (getAvailableHearthSlots(world, h, creature.id) <= 0) continue;
           if (!chosenHearth) chosenHearth = h;
         }
@@ -1359,10 +1361,11 @@ export function updateCreatureBehavior(
         // Also notice any nearby hearth within social range that has space
         if (!chosenHearth) {
           for (const h of world.hearths) {
+            const targetReserve = getDynamicHearthReserveTarget(world, h);
             if (
               Math.hypot(h.x - creature.x, h.y - creature.y) <=
                 SIM_CONFIG.SOCIAL_PERCEPTION_RADIUS * 1.3 &&
-              h.storedFood.length < SIM_CONFIG.TARGET_HEARTH_RESERVE &&
+              h.storedFood.length < targetReserve &&
               getAvailableHearthSlots(world, h, creature.id) > 0
             ) {
               chosenHearth = h;

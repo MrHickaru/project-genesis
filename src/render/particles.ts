@@ -71,6 +71,21 @@ export class ParticleSystem {
         this.spawnBurst(event.x, event.y, 12, "rgba(246, 218, 130, 0.9)", 30, 0.9);
         break;
       }
+      case "rain": {
+        this.spawnRipple(event.x, event.y, "rgba(120, 200, 248, 0.85)", 64, 1.0);
+        this.spawnBurst(event.x, event.y, 18, "rgba(165, 224, 255, 0.9)", 45, 0.95);
+        break;
+      }
+      case "smite": {
+        this.spawnRipple(event.x, event.y, "rgba(255, 240, 145, 0.95)", 85, 0.65);
+        this.spawnRipple(event.x, event.y, "rgba(255, 255, 255, 0.9)", 44, 0.4);
+        this.spawnBurst(event.x, event.y, 26, "rgba(255, 238, 140, 0.98)", 95, 0.75);
+        break;
+      }
+      case "awe": {
+        this.spawnBurst(event.x, event.y - 10, 6, "rgba(255, 232, 135, 0.92)", 18, 0.85);
+        break;
+      }
     }
   }
 
