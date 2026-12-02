@@ -8,18 +8,21 @@ import {
   SaveFileV2,
   SaveFileV3,
   SaveFileV4,
+  SaveFileV5,
   SocialBond,
   SpatialMemory,
   WorldState,
 } from "../sim/types.ts";
+import { createInitialWeather, getCurrentSeason } from "../sim/weather.ts";
 
 const PRIMARY_SAVE_KEY = "project_genesis_save_v1";
 const BACKUP_SAVE_KEY = "project_genesis_backup_v1";
 const PHASE1_MIGRATION_BACKUP_KEY = "project_genesis_backup_phase1_v1";
 const PHASE2_MIGRATION_BACKUP_KEY = "project_genesis_backup_phase2_v2";
 const PHASE3_MIGRATION_BACKUP_KEY = "project_genesis_backup_phase3_v3";
+const PHASE4_MIGRATION_BACKUP_KEY = "project_genesis_backup_phase4_v4";
 
-export function serializeWorld(world: WorldState): SaveFileV4 {
+export function serializeWorld(world: WorldState): SaveFileV5 {
   const cloned = structuredClone(world);
   // Do not persist transient claims or reservations
   cloned.resourceClaims = [];
@@ -341,13 +344,43 @@ function migrateV3ToV4(saveV3: SaveFileV3, rawJson?: string): SaveFileV4 {
   };
 }
 
+function migrateV4ToV5(saveV4: SaveFileV4, rawJson?: string): SaveFileV5 {
+  try {
+    if (
+      rawJson &&
+      typeof localStorage !== "undefined" &&
+      !localStorage.getItem(PHASE4_MIGRATION_BACKUP_KEY)
+    ) {
+      localStorage.setItem(PHASE4_MIGRATION_BACKUP_KEY, rawJson);
+    }
+  } catch {
+    // Ignore storage access errors in headless tests
+  }
+
+  const world = structuredClone(saveV4.world);
+  const season = getCurrentSeason(world);
+  if (!world.lastSeason) {
+    world.lastSeason = season;
+  }
+  if (!world.weather) {
+    world.weather = createInitialWeather(season);
+  }
+  sanitizeWorldReferences(world);
+
+  return {
+    schemaVersion: 5,
+    savedAtIso: saveV4.savedAtIso,
+    world,
+  };
+}
+
 /**
- * Validates and migrates a parsed JSON save payload into v4.
- * Supports sequential migration: v1 -> v2 -> v3 -> v4.
+ * Validates and migrates a parsed JSON save payload into v5.
+ * Supports sequential migration: v1 -> v2 -> v3 -> v4 -> v5.
  */
 export function deserializeSave(
   rawJson: string,
-): { ok: true; save: SaveFileV4; migrated?: boolean } | { ok: false; error: string } {
+): { ok: true; save: SaveFileV5; migrated?: boolean } | { ok: false; error: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -380,20 +413,23 @@ export function deserializeSave(
     return { ok: false, error: "World terrain dimensions do not match tiles." };
   }
 
-  let resultSave: SaveFileV4;
+  let resultSave: SaveFileV5;
   let migrated = false;
 
   if (version === 1) {
     const v2 = migrateV1ToV2(parsed as unknown as SaveFileV1, rawJson);
     const v3 = migrateV2ToV3(v2);
-    resultSave = migrateV3ToV4(v3);
+    const v4 = migrateV3ToV4(v3);
+    resultSave = migrateV4ToV5(v4);
     migrated = true;
   } else if (version === 2) {
     const v3 = migrateV2ToV3(parsed as unknown as SaveFileV2, rawJson);
-    resultSave = migrateV3ToV4(v3);
+    const v4 = migrateV3ToV4(v3);
+    resultSave = migrateV4ToV5(v4);
     migrated = true;
   } else if (version === 3) {
-    resultSave = migrateV3ToV4(parsed as unknown as SaveFileV3, rawJson);
+    const v4 = migrateV3ToV4(parsed as unknown as SaveFileV3, rawJson);
+    resultSave = migrateV4ToV5(v4);
     migrated = true;
   } else if (version === 4) {
     const rawV4 = parsed as unknown as SaveFileV4;
@@ -407,9 +443,33 @@ export function deserializeSave(
       .map((c) => migrateCreatureV2ToV3(c, world))
       .map(migrateCreatureV3ToV4);
     sanitizeWorldReferences(world);
+    resultSave = migrateV4ToV5(
+      {
+        schemaVersion: 4,
+        savedAtIso: rawV4.savedAtIso,
+        world,
+      },
+      rawJson,
+    );
+    migrated = true;
+  } else if (version === 5) {
+    const rawV5 = parsed as unknown as SaveFileV5;
+    const world = structuredClone(rawV5.world);
+    if (!Array.isArray(world.hearths)) world.hearths = [];
+    if (typeof world.socialUpdateTimer !== "number") world.socialUpdateTimer = 0;
+    if (typeof world.rhythmEpoch !== "number") world.rhythmEpoch = 0;
+    if (!world.lastEcologyPhase) world.lastEcologyPhase = "Fertile";
+    const season = getCurrentSeason(world);
+    if (!world.lastSeason) world.lastSeason = season;
+    if (!world.weather) world.weather = createInitialWeather(season);
+    world.hearths = world.hearths.slice(0, SIM_CONFIG.MAX_HEARTHS) as Hearth[];
+    world.creatures = world.creatures
+      .map((c) => migrateCreatureV2ToV3(c, world))
+      .map(migrateCreatureV3ToV4);
+    sanitizeWorldReferences(world);
     resultSave = {
-      schemaVersion: 4,
-      savedAtIso: rawV4.savedAtIso,
+      schemaVersion: 5,
+      savedAtIso: rawV5.savedAtIso,
       world,
     };
   } else {
@@ -427,7 +487,7 @@ export function deserializeSave(
   return { ok: true, save: resultSave, migrated };
 }
 
-export function saveWorldToLocalStorage(world: WorldState): SaveFileV4 | null {
+export function saveWorldToLocalStorage(world: WorldState): SaveFileV5 | null {
   try {
     const payload = serializeWorld(world);
     localStorage.setItem(PRIMARY_SAVE_KEY, JSON.stringify(payload));
@@ -447,7 +507,7 @@ export function backupWorldInLocalStorage(world: WorldState): void {
 }
 
 export function loadWorldFromLocalStorage():
-  | { ok: true; save: SaveFileV4; migrated?: boolean }
+  | { ok: true; save: SaveFileV5; migrated?: boolean }
   | { ok: false; error: string } {
   try {
     const raw = localStorage.getItem(PRIMARY_SAVE_KEY);

@@ -4,6 +4,7 @@ import { SIM_CONFIG } from "../sim/config.ts";
 import { getFertilityMultiplier } from "../sim/ecology.ts";
 import { getHearthStatus, getPreferredHearthId } from "../sim/hearth.ts";
 import { isShoreTile, isWaterTile } from "../sim/terrain.ts";
+import { getCurrentSeason } from "../sim/weather.ts";
 import {
   Creature,
   DivineTool,
@@ -207,16 +208,52 @@ export class CanvasRenderer {
     this.ensureTerrainCache(world);
     ctx.drawImage(this.terrainCanvas, 0, 0);
 
-    // Subtle ecological fertility tint (warmer lush green at peak, muted amber-ochre in lean phase)
+    // Subtle ecological fertility + seasonal tint
+    const worldW = world.cols * world.tileSize;
+    const worldH = world.rows * world.tileSize;
     const fertility = getFertilityMultiplier(world);
     if (fertility < 0.95) {
       const leanStrength = Math.min(1, (0.95 - fertility) / 0.45);
       ctx.fillStyle = `rgba(145, 118, 62, ${leanStrength * 0.14})`;
-      ctx.fillRect(0, 0, world.cols * world.tileSize, world.rows * world.tileSize);
+      ctx.fillRect(0, 0, worldW, worldH);
     } else if (fertility > 1.05) {
       const lushStrength = Math.min(1, (fertility - 1.05) / 0.25);
       ctx.fillStyle = `rgba(92, 175, 108, ${lushStrength * 0.08})`;
-      ctx.fillRect(0, 0, world.cols * world.tileSize, world.rows * world.tileSize);
+      ctx.fillRect(0, 0, worldW, worldH);
+    }
+
+    const season = getCurrentSeason(world);
+    if (season === "Summer") {
+      ctx.fillStyle = "rgba(218, 178, 84, 0.06)";
+      ctx.fillRect(0, 0, worldW, worldH);
+    } else if (season === "Autumn") {
+      ctx.fillStyle = "rgba(186, 112, 54, 0.10)";
+      ctx.fillRect(0, 0, worldW, worldH);
+    } else if (season === "Winter") {
+      ctx.fillStyle = "rgba(165, 205, 232, 0.14)";
+      ctx.fillRect(0, 0, worldW, worldH);
+    }
+
+    // Warm hearth shelter halo during Winter or ColdSnap
+    if (season === "Winter" || world.weather?.kind === "ColdSnap") {
+      for (const hearth of world.hearths) {
+        if (getHearthStatus(world, hearth) === "Abandoned") continue;
+        const grad = ctx.createRadialGradient(
+          hearth.x,
+          hearth.y,
+          8,
+          hearth.x,
+          hearth.y,
+          SIM_CONFIG.HEARTH_SHELTER_RADIUS,
+        );
+        grad.addColorStop(0, "rgba(255, 184, 92, 0.22)");
+        grad.addColorStop(0.65, "rgba(255, 152, 68, 0.08)");
+        grad.addColorStop(1, "rgba(255, 152, 68, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(hearth.x, hearth.y, SIM_CONFIG.HEARTH_SHELTER_RADIUS, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Subtle animated water shimmer
@@ -284,6 +321,64 @@ export class CanvasRenderer {
     // Divine tool cursor preview
     if (opts.cursorWorld && opts.activeTool !== "inspect") {
       this.renderToolPreview(ctx, opts.activeTool, opts.cursorWorld.x, opts.cursorWorld.y);
+    }
+
+    ctx.restore();
+
+    // Screen-space weather atmosphere (rain streaks, snowflakes, dry haze)
+    if (world.weather && world.weather.intensity > 0.05) {
+      this.renderWeatherOverlay(ctx, world, viewW, viewH, opts.timeNowSec);
+    }
+  }
+
+  private renderWeatherOverlay(
+    ctx: CanvasRenderingContext2D,
+    world: WorldState,
+    viewW: number,
+    viewH: number,
+    timeNowSec: number,
+  ): void {
+    const weather = world.weather;
+    if (!weather) return;
+    const alpha = Math.min(1, weather.intensity);
+
+    ctx.save();
+    ctx.scale(this.dpr, this.dpr);
+
+    if (weather.kind === "Rain") {
+      ctx.fillStyle = `rgba(38, 68, 92, ${0.12 * alpha})`;
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.strokeStyle = `rgba(182, 222, 248, ${0.32 * alpha})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      const dropCount = 90;
+      for (let i = 0; i < dropCount; i++) {
+        const seedX = ((i * 197.3) % 1) * viewW;
+        const speed = 340 + (i % 5) * 35;
+        const x = (seedX - timeNowSec * 65 + viewW * 4) % viewW;
+        const y = ((i * 83.7 + timeNowSec * speed) % (viewH + 30)) - 15;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 4, y + 14);
+      }
+      ctx.stroke();
+    } else if (weather.kind === "ColdSnap") {
+      ctx.fillStyle = `rgba(175, 215, 245, ${0.1 * alpha})`;
+      ctx.fillRect(0, 0, viewW, viewH);
+      ctx.fillStyle = `rgba(236, 246, 255, ${0.62 * alpha})`;
+      const flakeCount = 70;
+      for (let i = 0; i < flakeCount; i++) {
+        const sway = Math.sin(timeNowSec * 1.4 + i) * 18;
+        const x = (((i * 151.7) % 1) * viewW + sway + viewW) % viewW;
+        const speed = 34 + (i % 4) * 11;
+        const y = ((i * 97.3 + timeNowSec * speed) % (viewH + 16)) - 8;
+        const r = 1.2 + (i % 3) * 0.6;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (weather.kind === "DrySpell") {
+      ctx.fillStyle = `rgba(228, 172, 78, ${0.08 * alpha})`;
+      ctx.fillRect(0, 0, viewW, viewH);
     }
 
     ctx.restore();

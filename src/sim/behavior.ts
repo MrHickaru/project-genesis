@@ -27,6 +27,11 @@ import { Rng, clamp } from "./prng.ts";
 import { getDevelopmentalProgress, getSocialBond } from "./social.ts";
 import { findNearestDrinkSpot, isWaterAtWorld } from "./terrain.ts";
 import { Creature, FoodItem, Hearth, LifeStage, WorldState } from "./types.ts";
+import {
+  getCreatureShelterStatus,
+  isHarshWeather,
+  isWeatherEnabled,
+} from "./weather.ts";
 
 export function getLifeStage(creature: Creature): LifeStage {
   const ageDays = creature.ageSeconds / SIM_CONFIG.DAY_SECONDS;
@@ -360,15 +365,31 @@ export function updateCreatureBehavior(
 
   const sizeMetabolism = 0.85 + 0.15 * creature.traits.sizeGene;
   const workMult = getWorkMetabolicMultipliers(world, creature);
+
+  // Phase 4: Weather metabolic multipliers (mitigated by hearth/tree shelter)
+  let weatherHungerMult = 1.0;
+  let weatherThirstMult = 1.0;
+  if (isWeatherEnabled(world) && world.weather) {
+    const shelter = getCreatureShelterStatus(world, creature);
+    const exposure = 1 - shelter.protection;
+    if (world.weather.kind === "ColdSnap") {
+      weatherHungerMult = 1 + (SIM_CONFIG.WEATHER_COLD_HUNGER_MULT - 1) * exposure;
+    } else if (world.weather.kind === "DrySpell") {
+      weatherThirstMult = SIM_CONFIG.WEATHER_DRY_THIRST_MULT;
+    } else if (world.weather.kind === "Rain") {
+      weatherThirstMult = SIM_CONFIG.WEATHER_RAIN_THIRST_MULT;
+    }
+  }
+
   creature.hunger = clamp(
     creature.hunger +
-      SIM_CONFIG.HUNGER_RATE * sizeMetabolism * workMult.hunger * dt,
+      SIM_CONFIG.HUNGER_RATE * sizeMetabolism * workMult.hunger * weatherHungerMult * dt,
     0,
     100,
   );
   creature.thirst = clamp(
     creature.thirst +
-      SIM_CONFIG.THIRST_RATE * sizeMetabolism * workMult.thirst * dt,
+      SIM_CONFIG.THIRST_RATE * sizeMetabolism * workMult.thirst * weatherThirstMult * dt,
     0,
     100,
   );
@@ -1201,6 +1222,91 @@ export function updateCreatureBehavior(
           creature.socialCooldownUntil = now + 24;
           return;
         }
+      }
+    }
+
+    // 3c-bis. Phase 4: Seek shelter & warmth during harsh weather (ColdSnap or fatiguing Rain)
+    if (
+      isHarshWeather(world) &&
+      world.weather &&
+      creature.hunger < SIM_CONFIG.HUNGER_SEEK_THRESHOLD &&
+      creature.thirst < SIM_CONFIG.THIRST_SEEK_THRESHOLD &&
+      (world.weather.kind === "ColdSnap" ||
+        creature.energy < 65 ||
+        creature.affect.stress >= 30)
+    ) {
+      const shelter = getCreatureShelterStatus(world, creature);
+      if (shelter.sheltered) {
+        creature.activity = "Sheltering";
+        creature.vx = 0;
+        creature.vy = 0;
+        creature.energy = clamp(
+          creature.energy + SIM_CONFIG.ENERGY_RECOVER_REST * 0.55 * dt,
+          0,
+          100,
+        );
+        if (shelter.hearth) {
+          shelter.hearth.lastMeaningfulUseAt = now;
+          creature.motivation =
+            world.weather.kind === "ColdSnap"
+              ? `Warming by ${shelter.hearth.name}`
+              : `Sheltering by ${shelter.hearth.name}`;
+        } else {
+          creature.motivation = "Sheltering beneath tree canopy";
+        }
+        return;
+      }
+
+      // Find nearest hearth (preferring known hearths) or fallback to nearest tree
+      let shelterX: number | null = null;
+      let shelterY: number | null = null;
+      let shelterLabel = "hearth";
+      let bestDist = 420;
+
+      for (const h of world.hearths) {
+        const d = Math.hypot(h.x - creature.x, h.y - creature.y);
+        const isKnown = creature.hearthAssociations.some((a) => a.hearthId === h.id);
+        const effectiveDist = isKnown ? d * 0.75 : d;
+        if (effectiveDist < bestDist) {
+          bestDist = effectiveDist;
+          shelterX = h.x;
+          shelterY = h.y;
+          shelterLabel = h.name;
+        }
+      }
+
+      if (shelterX === null) {
+        let bestTreeDist = 280;
+        for (const t of world.trees) {
+          const d = Math.hypot(t.x - creature.x, t.y - creature.y);
+          if (d < bestTreeDist) {
+            bestTreeDist = d;
+            shelterX = t.x;
+            shelterY = t.y;
+            shelterLabel = "tree canopy";
+          }
+        }
+      }
+
+      if (shelterX !== null && shelterY !== null) {
+        creature.activity = "Seeking shelter";
+        creature.motivation =
+          world.weather.kind === "ColdSnap"
+            ? `Seeking warmth at ${shelterLabel}`
+            : `Seeking shelter at ${shelterLabel}`;
+        creature.targetX = shelterX;
+        creature.targetY = shelterY;
+        moveToward(world, creature, shelterX, shelterY, dt, 1.0);
+        const coldEnergyMult =
+          world.weather.kind === "ColdSnap"
+            ? SIM_CONFIG.WEATHER_COLD_ENERGY_MULT
+            : 1.0;
+        creature.energy = clamp(
+          creature.energy - SIM_CONFIG.ENERGY_DRAIN_MOVE * coldEnergyMult * dt,
+          0,
+          100,
+        );
+        return;
       }
     }
 

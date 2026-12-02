@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0] — Phase 4: Seasons, Weather & Shelter (2026-12-02)
+
+### Added
+- **Seasons & Deterministic Weather (`src/sim/weather.ts`, `src/sim/world.ts`)**:
+  - 4-season cycle (`Spring`, `Summer`, `Autumn`, `Winter`) aligned deterministically with the `600s` ecological cycle.
+  - Deterministic weather transitions (`Clear`, `Rain`, `DrySpell`, `ColdSnap`) with smooth intensity, ambient temperature (°C), Chronicle transition logs, and weather-modulated berry growth & metabolism.
+- **Hearth Warmth & Shelter (`src/sim/behavior.ts`, `src/sim/affect.ts`)**:
+  - Exposure stress & metabolic penalties during `ColdSnap` and `Rain`, mitigated up to `82%` near active Hearths (`HEARTH_SHELTER_RADIUS = 68px`) and `42%` beneath tree canopies (`TREE_SHELTER_RADIUS = 42px`).
+  - Autonomous `"Seeking shelter"` and `"Sheltering"` activities during harsh weather, keeping hearths meaningfully used through winter.
+- **Seasonal Visuals, Weather Overlay, HUD & Schema v5 (`src/render/canvasRenderer.ts`, `src/ui/hud.ts`, `src/save/storage.ts`)**:
+  - Subtle seasonal ground tints, warm hearth glow halos during Winter/ColdSnap, and screen-space rain streaks, drifting snow, and dry haze.
+  - Upgraded top-bar Valley pill to display Season, Weather, and Temperature (`°C`), with fertility multiplier tooltip.
+  - Bumped save format to `schemaVersion: 5` with sequential `v1 -> v2 -> v3 -> v4 -> v5` migration.
+
 ## [0.4.0] — Phase 3: Hearth & Harvest (2026-12-02)
 
 ### Added

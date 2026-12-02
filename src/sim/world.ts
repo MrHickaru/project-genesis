@@ -2,6 +2,12 @@ import { createInitialAffect } from "./affect.ts";
 import { getLifeStage, updateCreatureBehavior } from "./behavior.ts";
 import { SIM_CONFIG } from "./config.ts";
 import { getEcologicalPhase, getFertilityMultiplier } from "./ecology.ts";
+import {
+  createInitialWeather,
+  getCurrentSeason,
+  getWeatherFertilityMultiplier,
+  updateWeather,
+} from "./weather.ts";
 import { createFounderTraits, inheritTraits } from "./genetics.ts";
 import {
   dropCarriedFood,
@@ -261,6 +267,8 @@ export function createInitialWorld(seed = Date.now() >>> 0): WorldState {
     socialUpdateTimer: 0,
     rhythmEpoch: 0,
     lastEcologyPhase: "Fertile",
+    lastSeason: "Spring",
+    weather: createInitialWeather("Spring"),
     cols,
     rows,
     tileSize,
@@ -353,7 +361,7 @@ export function stepWorld(
   pruneExpiredClaimsAndReservations(world);
   updateHearthsAndSpoilage(world);
 
-  const fertility = getFertilityMultiplier(world);
+  const fertility = getFertilityMultiplier(world) * getWeatherFertilityMultiplier(world);
   const currentEcoPhase = getEcologicalPhase(world);
   if (currentEcoPhase !== world.lastEcologyPhase) {
     world.lastEcologyPhase = currentEcoPhase;
@@ -368,6 +376,34 @@ export function stepWorld(
         world,
         "ecology",
         "The valley flourishes again with abundant wild berries.",
+      );
+    }
+  }
+
+  // Update seasons & deterministic weather
+  const currentSeason = getCurrentSeason(world);
+  if (world.lastSeason !== currentSeason) {
+    world.lastSeason = currentSeason;
+    const seasonNotes: Record<typeof currentSeason, string> = {
+      Spring: "Spring arrives in the valley; mild air and fresh growth return.",
+      Summer: "Summer warms the valley; days grow brighter and drier.",
+      Autumn: "Autumn settles over the valley; foliage turns amber as air cools.",
+      Winter: "Winter arrives; the valley grows cold and hearths become vital shelter.",
+    };
+    addWorldEvent(world, "ecology", seasonNotes[currentSeason]);
+  }
+
+  const weatherChanged = updateWeather(world, dt, rng);
+  if (weatherChanged && world.weather) {
+    if (world.weather.kind === "Rain") {
+      addWorldEvent(world, "ecology", "A gentle rain moves across the valley.");
+    } else if (world.weather.kind === "DrySpell") {
+      addWorldEvent(world, "ecology", "A dry spell settles in; thirst rises faster.");
+    } else if (world.weather.kind === "ColdSnap") {
+      addWorldEvent(
+        world,
+        "ecology",
+        "A cold snap sweeps the valley; beings seek warmth and shelter.",
       );
     }
   }

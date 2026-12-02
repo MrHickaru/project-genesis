@@ -4,6 +4,7 @@ import { SIM_CONFIG } from "../sim/config.ts";
 import { getEcologicalPhase, getFertilityMultiplier } from "../sim/ecology.ts";
 import { getHearthStatus, getPreferredHearthId } from "../sim/hearth.ts";
 import { DivineTool, JournalEntry, SpatialMemory, WorldState } from "../sim/types.ts";
+import { getCurrentSeason, getWeatherFertilityMultiplier } from "../sim/weather.ts";
 import { formatSimTime, getWorldStats } from "../sim/world.ts";
 
 export interface HudCallbacks {
@@ -280,8 +281,19 @@ export class HudController {
         ? `${activeHearths.length} (${totalStored}🫐)`
         : "0";
     const ecoPhase = getEcologicalPhase(world);
-    const ecoMult = getFertilityMultiplier(world);
-    this.statEcology.textContent = `${ecoPhase} ${ecoMult.toFixed(2)}×`;
+    const ecoMult = getFertilityMultiplier(world) * getWeatherFertilityMultiplier(world);
+    const season = getCurrentSeason(world);
+    const weatherKind = world.weather?.kind ?? "Clear";
+    const weatherLabel =
+      weatherKind === "ColdSnap"
+        ? "Cold Snap"
+        : weatherKind === "DrySpell"
+          ? "Dry Spell"
+          : weatherKind;
+    const tempStr =
+      world.weather !== undefined ? ` · ${Math.round(world.weather.temperatureC)}°C` : "";
+    this.statEcology.textContent = `${season} · ${weatherLabel}${tempStr}`;
+    this.statEcology.title = `${ecoPhase} (${ecoMult.toFixed(2)}× berry growth)`;
 
     this.updateInspector(world, selectedCreatureId, following, showMemoryOverlay);
     this.updateHearthInspector(world, selectedCreatureId ? null : selectedHearthId);

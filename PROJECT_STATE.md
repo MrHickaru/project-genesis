@@ -2,8 +2,8 @@
 
 ## Current Implementation Status
 
-- **Phase**: Phase 3 — Hearth & Harvest (`v0.4.0`)
-- **Status**: Playable local browser build verified with strict typechecking (`deno task check`), `18 / 18` simulation & persistence tests (`deno task test`), multi-seed balancing/performance benchmarks, and live browser verification.
+- **Phase**: Phase 4 — Seasons, Weather & Shelter (`v0.5.0`)
+- **Status**: Playable local browser build verified with strict typechecking (`deno task check`) and `22 / 22` simulation & persistence tests (`deno task test`). Published to GitHub (`https://github.com/MrHickaru/project-genesis`).
 - **Runtime / Tooling**: Browser-based TypeScript + HTML5 Canvas bundled and served locally via Deno (`2.9.7`).
 
 ## Architectural Decisions
@@ -21,4 +21,4 @@
 
 ## Next Agreed Development Task
 
-- Let the player play and observe Phase 3 (`v0.4.0`)—carried berries, hearth formation, shared reserves during lean cycles, and offspring contribution—before deciding what comes next together.
+- Proceed to **Phase 5 (`v0.6.0`) — Emergent Roles, Tribes & Lineage** (dynamic hearth reserves, emergent inclinations from genetics + memory, group identity, lineage tree), followed by **Phase 6 (`v0.7.0`) — Divine Powers & Playability Polish**.

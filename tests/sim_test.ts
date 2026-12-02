@@ -4,6 +4,7 @@ import { getWorkMetabolicMultipliers } from "../src/sim/behavior.ts";
 import { SimulationClock } from "../src/sim/clock.ts";
 import { SIM_CONFIG } from "../src/sim/config.ts";
 import { getEcologicalPhase, getFertilityMultiplier } from "../src/sim/ecology.ts";
+import { getCreatureShelterStatus, getCurrentSeason } from "../src/sim/weather.ts";
 import { inheritTraits } from "../src/sim/genetics.ts";
 import {
   claimFoodResource,
@@ -187,7 +188,7 @@ Deno.test("save serialization, renaming, v3 roundtrip, and sequential v1/v2 migr
   const restored = deserializeSave(serialized);
   assert(restored.ok, "valid v4 save should deserialize");
   if (restored.ok) {
-    assert(restored.save.schemaVersion === 4, "schemaVersion 4 preserved");
+    assert(restored.save.schemaVersion === 5, "schemaVersion 5 preserved");
     assert(restored.save.world.creatures[0].name === "Elder Luma", "renamed name preserved");
     assert(
       restored.save.world.creatures[0].memories.length === c.memories.length,
@@ -812,4 +813,100 @@ Deno.test("young creatures leave hearth reserves untouched while ground food exi
     hearth.storedFood.length === 0,
     "young creature eats from hearth once ground food is gone from the map",
   );
+});
+
+Deno.test("seasons progress deterministically across the 600s ecological cycle", () => {
+  const world = createInitialWorld(1401);
+  world.simTimeSeconds = 0;
+  assert(getCurrentSeason(world) === "Spring", "starts in Spring");
+
+  world.simTimeSeconds = SIM_CONFIG.RHYTHM_CYCLE_SECONDS * 0.3;
+  assert(getCurrentSeason(world) === "Summer", "0.3 cycle is Summer");
+
+  world.simTimeSeconds = SIM_CONFIG.RHYTHM_CYCLE_SECONDS * 0.6;
+  assert(getCurrentSeason(world) === "Autumn", "0.6 cycle is Autumn");
+
+  world.simTimeSeconds = SIM_CONFIG.RHYTHM_CYCLE_SECONDS * 0.85;
+  assert(getCurrentSeason(world) === "Winter", "0.85 cycle is Winter");
+});
+
+Deno.test("hearth shelter protects creatures during ColdSnap and triggers sheltering behavior", () => {
+  const world = createInitialWorld(1402);
+  world.foods = [];
+  world.trees = [];
+
+  const land = findNearestLandPoint(world, 600, 420);
+  const sheltered = world.creatures[0];
+  const exposed = world.creatures[1];
+
+  sheltered.x = land.x + 12;
+  sheltered.y = land.y;
+  sheltered.hunger = 15;
+  sheltered.thirst = 15;
+  sheltered.energy = 70;
+  sheltered.affect.stress = 10;
+
+  exposed.x = land.x + 320;
+  exposed.y = land.y;
+  exposed.hunger = 15;
+  exposed.thirst = 15;
+  exposed.energy = 70;
+  exposed.affect.stress = 10;
+
+  // Establish a hearth next to `sheltered`
+  divinePlaceFood(world, land.x, land.y);
+  pickupGroundFood(world, sheltered, world.foods[0].id);
+  const hearth = createHearthWithCarriedFood(world, sheltered, land.x, land.y, new Rng(77))!;
+  assert(hearth !== null, "hearth established");
+
+  // Force a ColdSnap
+  world.weather = {
+    kind: "ColdSnap",
+    intensity: 1,
+    remainingSeconds: 60,
+    temperatureC: -1,
+  };
+
+  assert(
+    getCreatureShelterStatus(world, sheltered).source === "hearth",
+    "creature near hearth is hearth-sheltered",
+  );
+  assert(
+    getCreatureShelterStatus(world, exposed).source === "none",
+    "distant creature is exposed",
+  );
+
+  for (let i = 0; i < 40; i++) {
+    stepWorld(world, SIM_CONFIG.FIXED_DT);
+  }
+
+  assert(
+    sheltered.affect.stress < exposed.affect.stress,
+    "hearth-sheltered creature accumulates less cold-snap stress than exposed creature",
+  );
+  assert(
+    sheltered.activity === "Sheltering",
+    "creature near hearth enters Sheltering activity during ColdSnap",
+  );
+});
+
+Deno.test("save schema v4 migrates cleanly to v5 with initialized weather and season", () => {
+  const world = createInitialWorld(1403);
+  const v4Payload = {
+    schemaVersion: 4,
+    savedAtIso: new Date().toISOString(),
+    world: {
+      ...structuredClone(world),
+      weather: undefined,
+      lastSeason: undefined,
+    },
+  };
+  const res = deserializeSave(JSON.stringify(v4Payload));
+  assert(res.ok, "v4 save deserializes cleanly");
+  if (res.ok) {
+    assert(res.save.schemaVersion === 5, "migrated to schemaVersion 5");
+    assert(res.migrated === true, "marked as migrated");
+    assert(res.save.world.weather !== undefined, "weather initialized on migration");
+    assert(res.save.world.lastSeason === "Spring", "season initialized on migration");
+  }
 });

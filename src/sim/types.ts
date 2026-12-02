@@ -22,7 +22,9 @@ export type CreatureActivity =
   | "Resting near companion"
   | "Waiting for offspring"
   | "Seeking surplus food"
-  | "Carrying food to hearth";
+  | "Carrying food to hearth"
+  | "Seeking shelter"
+  | "Sheltering";
 
 export type LifeStage = "Young" | "Adult" | "Elder";
 
@@ -36,6 +38,19 @@ export type EventCategory =
   | "ecology";
 
 export type EcologicalPhase = "Fertile" | "Declining" | "Lean" | "Recovering";
+
+export type Season = "Spring" | "Summer" | "Autumn" | "Winter";
+
+export type WeatherKind = "Clear" | "Rain" | "DrySpell" | "ColdSnap";
+
+export interface WeatherState {
+  kind: WeatherKind;
+  /** 0..1 smooth visual/effect intensity */
+  intensity: number;
+  remainingSeconds: number;
+  /** Ambient temperature in Celsius */
+  temperatureC: number;
+}
 
 export type HearthStatus = "Active" | "Quiet" | "Abandoned";
 
@@ -185,7 +200,9 @@ export type JournalKind =
   | "separation"
   | "loss"
   | "hearth"
-  | "provisioning";
+  | "provisioning"
+  | "weather"
+  | "shelter";
 
 export interface JournalEntry {
   timeSeconds: number;
@@ -349,6 +366,8 @@ export interface WorldState {
   socialUpdateTimer: number;
   rhythmEpoch: number;
   lastEcologyPhase: EcologicalPhase;
+  lastSeason?: Season;
+  weather?: WeatherState;
   cols: number;
   rows: number;
   tileSize: number;
@@ -371,6 +390,7 @@ export interface WorldState {
     enableResourceRhythm?: boolean;
     enableWorkMetabolicCosts?: boolean;
     enableLateYoungProvisioning?: boolean;
+    enableWeather?: boolean;
   };
 }
 
@@ -398,4 +418,15 @@ export interface SaveFileV4 {
   world: WorldState;
 }
 
-export type SaveFile = SaveFileV1 | SaveFileV2 | SaveFileV3 | SaveFileV4;
+export interface SaveFileV5 {
+  schemaVersion: 5;
+  savedAtIso: string;
+  world: WorldState;
+}
+
+export type SaveFile =
+  | SaveFileV1
+  | SaveFileV2
+  | SaveFileV3
+  | SaveFileV4
+  | SaveFileV5;

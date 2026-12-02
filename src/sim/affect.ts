@@ -3,6 +3,7 @@ import { addJournalEntry, reinforceMemory } from "./memory.ts";
 import { clamp } from "./prng.ts";
 import { computeSocialAffectDelta } from "./social.ts";
 import { AffectState, Creature, CreatureAffect, WorldState } from "./types.ts";
+import { getCreatureShelterStatus, isWeatherEnabled } from "./weather.ts";
 
 export function createInitialAffect(): CreatureAffect {
   return {
@@ -101,7 +102,8 @@ export function updateCreatureAffect(
   // Mild cozy comfort boost when resting near an active stocked hearth
   if (
     creature.activity === "Resting" ||
-    creature.activity === "Resting near companion"
+    creature.activity === "Resting near companion" ||
+    creature.activity === "Sheltering"
   ) {
     const nearHearth = world.hearths.some(
       (h) =>
@@ -112,6 +114,29 @@ export function updateCreatureAffect(
     if (nearHearth) {
       comfortDelta += 0.5 * dt;
       stressDelta -= 0.4 * dt;
+    }
+  }
+
+  // Phase 4: Weather exposure & hearth warmth shelter
+  if (isWeatherEnabled(world) && world.weather) {
+    const shelter = getCreatureShelterStatus(world, creature);
+    const exposure = 1 - shelter.protection;
+    if (world.weather.kind === "ColdSnap") {
+      if (exposure > 0.05) {
+        stressDelta += SIM_CONFIG.WEATHER_COLD_EXPOSURE_STRESS * exposure * dt;
+        comfortDelta -= SIM_CONFIG.WEATHER_COLD_EXPOSURE_STRESS * 0.8 * exposure * dt;
+      }
+      if (shelter.source === "hearth") {
+        comfortDelta += SIM_CONFIG.HEARTH_WARMTH_COMFORT_BONUS * dt;
+        stressDelta -= SIM_CONFIG.HEARTH_WARMTH_COMFORT_BONUS * 0.7 * dt;
+      }
+    } else if (world.weather.kind === "Rain") {
+      if (exposure > 0.05) {
+        stressDelta += SIM_CONFIG.WEATHER_RAIN_EXPOSURE_STRESS * exposure * dt;
+      }
+      if (shelter.source === "hearth") {
+        comfortDelta += SIM_CONFIG.HEARTH_WARMTH_COMFORT_BONUS * 0.5 * dt;
+      }
     }
   }
 
