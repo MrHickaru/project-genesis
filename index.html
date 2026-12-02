@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Genesis — A Personal God Simulator</title>
+  <link rel="stylesheet" href="/styles/main.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="world-canvas" aria-label="Living World Canvas"></canvas>
+
+    <!-- Top Bar: World Stats & Time Controls -->
+    <header id="top-bar" class="glass-panel">
+      <div class="brand-cluster">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-title">Project Genesis</span>
+        <span id="save-status" class="save-status" title="Local save status">Ready</span>
+      </div>
+
+      <div id="stats-bar" class="stats-bar" aria-label="World Statistics">
+        <div class="stat-pill" title="Living creatures">
+          <span class="stat-label">Beings</span>
+          <span id="stat-population" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill" title="Total births in this world">
+          <span class="stat-label">Births</span>
+          <span id="stat-births" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill" title="Total deaths in this world">
+          <span class="stat-label">Deaths</span>
+          <span id="stat-deaths" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill" title="Highest generation reached">
+          <span class="stat-label">Gen</span>
+          <span id="stat-generation" class="stat-value">1</span>
+        </div>
+        <div class="stat-pill" title="Elapsed simulation time">
+          <span class="stat-label">World Age</span>
+          <span id="stat-time" class="stat-value">Day 1</span>
+        </div>
+        <div class="stat-pill" title="Active shared hearths and total stored berries">
+          <span class="stat-label">Hearths</span>
+          <span id="stat-hearths" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill" title="Natural wild berry fertility rhythm">
+          <span class="stat-label">Valley</span>
+          <span id="stat-ecology" class="stat-value">Fertile 1.30×</span>
+        </div>
+      </div>
+
+      <div class="time-controls" aria-label="Simulation Speed">
+        <button id="btn-pause" class="ctrl-btn" title="Pause or Resume (Space)">
+          <span id="pause-icon">❚❚</span>
+        </button>
+        <button class="ctrl-btn speed-btn" data-speed="0.5" title="Slow observation (0.5x)">0.5×</button>
+        <button class="ctrl-btn speed-btn active" data-speed="1" title="Normal speed (1x)">1×</button>
+        <button class="ctrl-btn speed-btn" data-speed="2" title="Fast forward (2x)">2×</button>
+        <button class="ctrl-btn speed-btn" data-speed="4" title="Rapid evolution (4x)">4×</button>
+      </div>
+
+      <div class="file-controls" aria-label="World Persistence">
+        <button id="btn-sound" class="ctrl-btn active" title="Toggle gentle ambient sound">🔊</button>
+        <button id="btn-save" class="ctrl-btn" title="Save world locally">Save</button>
+        <button id="btn-load" class="ctrl-btn" title="Load last saved world">Load</button>
+        <button id="btn-export" class="ctrl-btn" title="Export world to JSON file">Export</button>
+        <button id="btn-import" class="ctrl-btn" title="Import world from JSON file">Import</button>
+        <button id="btn-new-world" class="ctrl-btn danger-subtle" title="Create a new world">New</button>
+        <input id="import-file-input" type="file" accept=".json,application/json" hidden />
+      </div>
+    </header>
+
+    <!-- Bottom Center: Divine Toolbar -->
+    <nav id="toolbar" class="glass-panel" aria-label="Divine Powers">
+      <button class="tool-btn active" data-tool="inspect" title="Observe & Select Creature (1)">
+        <span class="tool-icon">👁</span>
+        <span class="tool-name">Observe</span>
+      </button>
+      <button class="tool-btn" data-tool="food" title="Place Food (2)">
+        <span class="tool-icon">🫐</span>
+        <span class="tool-name">Food</span>
+      </button>
+      <button class="tool-btn" data-tool="tree" title="Plant Tree (3)">
+        <span class="tool-icon">🌳</span>
+        <span class="tool-name">Tree</span>
+      </button>
+      <button class="tool-btn" data-tool="water" title="Create Water Source (4)">
+        <span class="tool-icon">💧</span>
+        <span class="tool-name">Water</span>
+      </button>
+      <button class="tool-btn" data-tool="spawn" title="Spawn New Being (5)">
+        <span class="tool-icon">✨</span>
+        <span class="tool-name">Spawn</span>
+      </button>
+      <button class="tool-btn" data-tool="heal" title="Heal & Nurture Being (6)">
+        <span class="tool-icon">💛</span>
+        <span class="tool-name">Heal</span>
+      </button>
+    </nav>
+
+    <!-- Right Panel: Creature Inspector -->
+    <aside id="inspector-panel" class="glass-panel hidden" aria-label="Creature Inspector">
+      <div class="panel-header">
+        <div class="inspector-title-row">
+          <span id="insp-swatch" class="creature-swatch"></span>
+          <div>
+            <div class="insp-name-row">
+              <h2 id="insp-name" class="insp-name">—</h2>
+              <button id="btn-rename" class="icon-mini-btn" title="Rename creature">✎</button>
+            </div>
+            <form id="rename-form" class="rename-form hidden">
+              <input id="rename-input" type="text" maxlength="18" placeholder="New name..." />
+              <button type="submit" class="mini-btn">Save</button>
+            </form>
+            <div id="insp-subtitle" class="insp-subtitle">Gen 1 · Adult</div>
+          </div>
+        </div>
+        <div class="inspector-header-actions">
+          <button id="btn-memory-overlay" class="mini-btn" title="Toggle debug memory & social map overlay">Map</button>
+          <button id="btn-follow" class="mini-btn" title="Follow this creature">Follow</button>
+          <button id="btn-close-inspector" class="mini-btn" title="Close inspector">✕</button>
+        </div>
+      </div>
+
+      <div id="insp-dead-banner" class="dead-banner hidden"></div>
+
+      <div class="insp-activity-box">
+        <div>
+          <span class="insp-label">Activity & Motivation</span>
+          <span id="insp-activity" class="insp-activity-text">Wandering</span>
+          <div id="insp-motivation" class="insp-motivation-text">—</div>
+        </div>
+        <span id="insp-affect-badge" class="affect-badge calm">Calm</span>
+      </div>
+
+      <div class="affect-meters">
+        <div class="affect-chip">Comfort <strong id="insp-comfort-val">62%</strong></div>
+        <div class="affect-chip">Stress <strong id="insp-stress-val">12%</strong></div>
+      </div>
+
+      <div class="need-bars">
+        <div class="need-row">
+          <div class="need-label-row">
+            <span>Health</span>
+            <span id="insp-health-val">100%</span>
+          </div>
+          <div class="bar-track"><div id="insp-health-bar" class="bar-fill health"></div></div>
+        </div>
+        <div class="need-row">
+          <div class="need-label-row">
+            <span>Hunger</span>
+            <span id="insp-hunger-val">0%</span>
+          </div>
+          <div class="bar-track"><div id="insp-hunger-bar" class="bar-fill hunger"></div></div>
+        </div>
+        <div class="need-row">
+          <div class="need-label-row">
+            <span>Thirst</span>
+            <span id="insp-thirst-val">0%</span>
+          </div>
+          <div class="bar-track"><div id="insp-thirst-bar" class="bar-fill thirst"></div></div>
+        </div>
+        <div class="need-row">
+          <div class="need-label-row">
+            <span>Energy</span>
+            <span id="insp-energy-val">100%</span>
+          </div>
+          <div class="bar-track"><div id="insp-energy-bar" class="bar-fill energy"></div></div>
+        </div>
+      </div>
+
+      <div class="insp-meta-grid">
+        <div class="meta-item">
+          <span class="insp-label">Age</span>
+          <span id="insp-age" class="meta-val">0.0 days</span>
+        </div>
+        <div class="meta-item">
+          <span class="insp-label">Offspring</span>
+          <span id="insp-offspring" class="meta-val">0</span>
+        </div>
+        <div class="meta-item">
+          <span class="insp-label">Speed</span>
+          <span id="insp-speed" class="meta-val">—</span>
+        </div>
+        <div class="meta-item">
+          <span class="insp-label">Curiosity</span>
+          <span id="insp-curiosity" class="meta-val">—</span>
+        </div>
+      </div>
+
+      <div class="insp-parents-section">
+        <span class="insp-label">Parents</span>
+        <div id="insp-parents" class="parents-list">First-born (no parents)</div>
+      </div>
+
+      <div class="insp-section">
+        <span class="insp-label">Provisioning</span>
+        <div id="insp-provisioning-summary" class="parents-list"></div>
+        <div id="insp-provisioning-meta" class="memory-meta"></div>
+      </div>
+
+      <div class="insp-section">
+        <span class="insp-label">Social Bonds</span>
+        <div id="insp-social-summary" class="parents-list"></div>
+        <ul id="insp-bonds" class="memory-list"></ul>
+      </div>
+
+      <div class="insp-section">
+        <span class="insp-label">Remembered Places</span>
+        <ul id="insp-memories" class="memory-list"></ul>
+      </div>
+
+      <div class="insp-section">
+        <span class="insp-label">Life Journal</span>
+        <ul id="insp-journal" class="journal-list"></ul>
+      </div>
+    </aside>
+
+    <!-- Right Panel: Hearth Inspector -->
+    <aside id="hearth-panel" class="glass-panel hidden" aria-label="Hearth Inspector">
+      <div class="panel-header">
+        <div>
+          <div class="insp-name-row">
+            <h2 id="hearth-name" class="insp-name">—</h2>
+            <button id="btn-rename-hearth" class="icon-mini-btn" title="Rename hearth">✎</button>
+          </div>
+          <form id="rename-hearth-form" class="rename-form hidden">
+            <input id="rename-hearth-input" type="text" maxlength="22" placeholder="Hearth name..." />
+            <button type="submit" class="mini-btn">Save</button>
+          </form>
+          <div id="hearth-subtitle" class="insp-subtitle">Hearth · Active</div>
+        </div>
+        <button id="btn-close-hearth" class="mini-btn" title="Close hearth inspector">✕</button>
+      </div>
+
+      <div class="need-row">
+        <div class="need-label-row">
+          <span>Stored Berries</span>
+          <span id="hearth-reserve-val">0 / 12</span>
+        </div>
+        <div class="bar-track"><div id="hearth-reserve-bar" class="bar-fill energy"></div></div>
+      </div>
+
+      <div class="insp-meta-grid">
+        <div class="meta-item">
+          <span class="insp-label">Deposited</span>
+          <span id="hearth-deposited" class="meta-val">0</span>
+        </div>
+        <div class="meta-item">
+          <span class="insp-label">Consumed</span>
+          <span id="hearth-consumed" class="meta-val">0</span>
+        </div>
+        <div class="meta-item">
+          <span class="insp-label">Spoiled</span>
+          <span id="hearth-spoiled" class="meta-val">0</span>
+        </div>
+        <div class="meta-item">
+          <span class="insp-label">Founded</span>
+          <span id="hearth-age" class="meta-val">Day 1</span>
+        </div>
+      </div>
+
+      <div class="insp-section">
+        <span class="insp-label">Founder</span>
+        <div id="hearth-founder" class="parents-list">—</div>
+      </div>
+
+      <div class="insp-section">
+        <span class="insp-label">Recent Contributors</span>
+        <ul id="hearth-contributors" class="memory-list"></ul>
+      </div>
+    </aside>
+
+    <!-- Bottom Left: Chronicle / Event Log -->
+    <aside id="chronicle-panel" class="glass-panel" aria-label="World Chronicle">
+      <div class="panel-header compact">
+        <h3 class="panel-title">Chronicle</h3>
+        <button id="btn-toggle-log" class="mini-btn" title="Collapse or expand log">▾</button>
+      </div>
+      <ul id="event-log-list" class="event-log-list"></ul>
+    </aside>
+
+    <!-- Subtle Controls Hint -->
+    <div id="controls-hint" class="controls-hint">
+      Drag / WASD to pan · Scroll to zoom · Click a being to inspect · Space to pause
+    </div>
+
+    <!-- Confirmation Modal for New World -->
+    <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card glass-panel">
+        <h3 id="modal-title">Begin a New World?</h3>
+        <p id="modal-body">
+          Creating a new world will replace the currently running world. Your previous local save will be backed up in your browser's secondary backup slot, or you can Export first to keep a permanent file.
+        </p>
+        <div class="modal-actions">
+          <button id="modal-cancel" class="ctrl-btn">Cancel</button>
+          <button id="modal-confirm" class="ctrl-btn danger-confirm">Create New World</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="/dist/main.js"></script>
+</body>
+</html>

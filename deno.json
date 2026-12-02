@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "lib": ["dom", "dom.iterable", "esnext", "deno.ns"]
+  },
+  "tasks": {
+    "build": "deno bundle --platform browser src/main.ts -o dist/main.js",
+    "dev": "deno run --allow-net --allow-read --allow-run --allow-env=PORT scripts/serve.ts",
+    "check": "deno check src/main.ts tests/sim_test.ts",
+    "test": "deno test tests/sim_test.ts"
+  }
+}
